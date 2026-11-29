@@ -1,0 +1,105 @@
+package com.onthecrow.projectcologne.library
+
+import android.util.Log
+import androidx.lifecycle.viewModelScope
+import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
+import com.onthecrow.projectcologne.core.mvi.BaseViewModel
+import com.onthecrow.projectcologne.core.navigation.Navigator
+import com.onthecrow.projectcologne.core.playback.PlaybackController
+import com.onthecrow.projectcologne.library.domain.ObserveMediaFilesUseCase
+import com.onthecrow.projectcologne.library.domain.ResolveMediaFileUseCase
+import com.onthecrow.projectcologne.library.domain.model.MediaType
+import com.onthecrow.projectcologne.library.mapper.toItem
+import com.onthecrow.projectcologne.library.mapper.toNowPlaying
+import com.onthecrow.projectcologne.library.model.LibraryItem
+import com.onthecrow.projectcologne.videoplayer.VideoPlayerDestination
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+internal class LibraryViewModel(
+    reducer: LibraryReducer,
+    private val observeMediaFilesUseCase: ObserveMediaFilesUseCase,
+    private val resolveMediaFileUseCase: ResolveMediaFileUseCase,
+    private val playbackController: PlaybackController,
+    private val navigator: Navigator,
+) : BaseViewModel<LibraryEvent, LibraryState, LibraryReducer>(LibraryState(), reducer) {
+
+    init {
+        bindEventHandlers()
+        observeMediaFiles()
+        observeNowPlaying()
+    }
+
+    private fun bindEventHandlers() {
+        eventFlow.onEach { event ->
+            when (event) {
+                is LibraryEvent.OnFileClick -> openItem(event.item)
+                is LibraryEvent.OnFilePick -> event.uri?.let(::openPickedFile)
+                is LibraryEvent.OnNowPlayingClick -> navigator.navigate(
+                    AudioPlayerDestination(event.nowPlaying.uri, event.nowPlaying.title, event.nowPlaying.artist),
+                )
+                is LibraryEvent.OnNowPlayingToggleClick ->
+                    if (event.nowPlaying.isPlaying) playbackController.pause() else playbackController.resume()
+                else -> Unit
+            }
+        }.launchIn(viewModelScope)
+    }
+
+    /** Queries start with the permission and restart when it comes back after being taken away. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeMediaFiles() {
+        eventFlow.filterIsInstance<LibraryEvent.OnPermissionCheck>()
+            .map { it.granted }
+            .distinctUntilChanged()
+            .flatMapLatest { granted ->
+                if (granted) merge(observeItems(MediaType.Video), observeItems(MediaType.Audio)) else emptyFlow()
+            }
+            .onEach(::onEvent)
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeItems(type: MediaType): Flow<LibraryEvent> =
+        observeMediaFilesUseCase(type)
+            .map<_, LibraryEvent> { files -> LibraryEvent.OnFilesChange(type, files.map { it.toItem() }) }
+            .catch { error ->
+                Log.e(TAG, "Can't read the $type library", error)
+                emit(LibraryEvent.OnFilesChange(type, emptyList()))
+            }
+
+    private fun observeNowPlaying() {
+        playbackController.state
+            .map { it.toNowPlaying() }
+            .distinctUntilChanged()
+            .onEach { onEvent(LibraryEvent.OnNowPlayingChange(it)) }
+            .launchIn(viewModelScope)
+    }
+
+    private fun openItem(item: LibraryItem) {
+        navigator.navigate(
+            when (item.type) {
+                MediaType.Video -> VideoPlayerDestination(item.uri, item.name)
+                MediaType.Audio -> AudioPlayerDestination(item.uri, item.name, item.artist)
+            },
+        )
+    }
+
+    private fun openPickedFile(uri: String) {
+        viewModelScope.launch {
+            openItem(resolveMediaFileUseCase(uri).toItem())
+        }
+    }
+
+    private companion object {
+        const val TAG = "LibraryViewModel"
+    }
+}

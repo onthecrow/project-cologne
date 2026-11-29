@@ -1,0 +1,11 @@
+<resources>
+    <string name="library_title">Library</string>
+    <string name="library_tab_video">Video</string>
+    <string name="library_tab_audio">Audio</string>
+    <string name="library_open_file">Open file</string>
+    <string name="library_empty_video">No video files found</string>
+    <string name="library_empty_audio">No audio files found</string>
+    <string name="library_empty_hint">Files the system doesn\'t list as media can be opened with “Open file”.</string>
+    <string name="library_permission_text">Allow access to video and audio to see the files on this device.</string>
+    <string name="library_permission_button">Allow access</string>
+</resources>

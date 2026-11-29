@@ -1,0 +1,4 @@
+<resources>
+    <!-- Only what shows before Compose draws: the window background. -->
+    <style name="Theme.ProjectCologne" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

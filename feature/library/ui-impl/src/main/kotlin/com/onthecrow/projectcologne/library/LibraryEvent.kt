@@ -1,0 +1,29 @@
+package com.onthecrow.projectcologne.library
+
+import com.onthecrow.projectcologne.core.mvi.Event
+import com.onthecrow.projectcologne.library.domain.model.MediaType
+import com.onthecrow.projectcologne.library.model.LibraryItem
+import com.onthecrow.projectcologne.library.model.NowPlaying
+
+internal sealed interface LibraryEvent : Event {
+    // User actions
+    data class OnTabSelect(val type: MediaType) : LibraryEvent
+    data class OnFileClick(val item: LibraryItem) : LibraryEvent
+    data class OnNowPlayingClick(val nowPlaying: NowPlaying) : LibraryEvent
+    data class OnNowPlayingToggleClick(val nowPlaying: NowPlaying) : LibraryEvent
+
+    /** Also a one-off UI effect: the screen opens the system file picker. */
+    data object OnOpenFileClick : LibraryEvent
+
+    /** Also a one-off UI effect: the screen asks for the media permissions. */
+    data object OnGrantPermissionClick : LibraryEvent
+
+    // Internal events
+    /** The file picker's answer; null when it was dismissed. */
+    data class OnFilePick(val uri: String?) : LibraryEvent
+
+    /** Whether the app may read the media library; the screen checks on every resume. */
+    data class OnPermissionCheck(val granted: Boolean) : LibraryEvent
+    data class OnFilesChange(val type: MediaType, val items: List<LibraryItem>) : LibraryEvent
+    data class OnNowPlayingChange(val nowPlaying: NowPlaying?) : LibraryEvent
+}

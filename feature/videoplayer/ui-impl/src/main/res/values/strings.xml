@@ -1,0 +1,5 @@
+<resources>
+    <string name="videoplayer_error">Can\'t play this file</string>
+    <string name="videoplayer_decoder_video">Video: %1$s</string>
+    <string name="videoplayer_decoder_audio">Audio: %1$s</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="audioplayer_error">Can\'t play this file</string>
+    <string name="audioplayer_decoder">Decoder: %1$s</string>
+</resources>
