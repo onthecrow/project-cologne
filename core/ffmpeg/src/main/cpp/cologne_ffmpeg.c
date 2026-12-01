@@ -17,6 +17,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avstring.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/display.h>
 #include <libavutil/imgutils.h>
@@ -1171,4 +1172,88 @@ JNI_NAME(FfmpegFrameGrabber, nativeGrab)(JNIEnv *env, jobject thiz, jlong handle
 JNIEXPORT void JNICALL
 JNI_NAME(FfmpegFrameGrabber, nativeClose)(JNIEnv *env, jobject thiz, jlong handle) {
     grabber_free((FrameGrabber *) (intptr_t) handle);
+}
+
+// ---- Cover art -------------------------------------------------------------------------------------------
+
+/** The bytes of an image attachment (Matroska keeps cover art as files), or NULL. Sets [is_cover]. */
+static const uint8_t *attachment_image(const AVStream *stream, int *size, int *is_cover) {
+    if (stream->codecpar->codec_type != AVMEDIA_TYPE_ATTACHMENT || stream->codecpar->extradata_size <= 0) return NULL;
+    const AVDictionaryEntry *mime = av_dict_get(stream->metadata, "mimetype", NULL, 0);
+    if (!mime || !av_strstart(mime->value, "image/", NULL)) return NULL;
+    const AVDictionaryEntry *file_name = av_dict_get(stream->metadata, "filename", NULL, 0);
+    *is_cover = file_name && av_stristr(file_name->value, "cover");
+    *size = stream->codecpar->extradata_size;
+    return stream->codecpar->extradata;
+}
+
+/**
+ * The picture embedded in the media behind [fd], which it closes, as the file keeps it: JPEG or PNG
+ * usually. The front cover where the file tells the pictures apart. NULL when there is none.
+ */
+JNIEXPORT jbyteArray JNICALL
+JNI_NAME(FfmpegCoverArt, nativeRead)(JNIEnv *env, jclass clazz, jint fd, jstring name) {
+    Demuxer *demuxer = demuxer_open_header(env, fd, name);
+    if (!demuxer) return NULL;
+    const uint8_t *best = NULL;
+    int best_size = 0;
+    for (unsigned i = 0; i < demuxer->format->nb_streams; i++) {
+        const AVStream *stream = demuxer->format->streams[i];
+        const uint8_t *data = NULL;
+        int size = 0, is_front = 0;
+        if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) && stream->attached_pic.size > 0) {
+            data = stream->attached_pic.data;
+            size = stream->attached_pic.size;
+            // ID3 and FLAC picture types come through as "Cover (front)" and the like.
+            const AVDictionaryEntry *comment = av_dict_get(stream->metadata, "comment", NULL, 0);
+            is_front = comment && av_stristr(comment->value, "front");
+        } else {
+            data = attachment_image(stream, &size, &is_front);
+        }
+        if (!data) continue;
+        if (!best || is_front) {
+            best = data;
+            best_size = size;
+        }
+        if (is_front) break;
+    }
+    jbyteArray result = NULL;
+    if (best) {
+        result = (*env)->NewByteArray(env, best_size);
+        if (result) (*env)->SetByteArrayRegion(env, result, 0, best_size, (const jbyte *) best);
+    }
+    demuxer_free(demuxer);
+    return result;
+}
+
+/** [key] from the container's tags, else from the first audio stream's (Ogg keeps its tags there). */
+static const char *tag_value(const AVFormatContext *format, const char *key) {
+    const AVDictionaryEntry *entry = av_dict_get(format->metadata, key, NULL, 0);
+    if (entry && entry->value[0]) return entry->value;
+    for (unsigned i = 0; i < format->nb_streams; i++) {
+        if (format->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) continue;
+        entry = av_dict_get(format->streams[i]->metadata, key, NULL, 0);
+        if (entry && entry->value[0]) return entry->value;
+    }
+    return NULL;
+}
+
+/** Title, artist and album of the media behind [fd], which it closes; an element is NULL when the tag isn't there. */
+JNIEXPORT jobjectArray JNICALL
+JNI_NAME(FfmpegCoverArt, nativeReadTags)(JNIEnv *env, jclass clazz, jint fd, jstring name) {
+    Demuxer *demuxer = demuxer_open_header(env, fd, name);
+    if (!demuxer) return NULL;
+    static const char *const keys[] = {"title", "artist", "album"};
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray result = string_class ? (*env)->NewObjectArray(env, 3, string_class, NULL) : NULL;
+    for (int i = 0; result && i < 3; i++) {
+        const char *value = tag_value(demuxer->format, keys[i]);
+        if (!value) continue;
+        jstring string = (*env)->NewStringUTF(env, value);
+        if (!string) break;
+        (*env)->SetObjectArrayElement(env, result, i, string);
+        (*env)->DeleteLocalRef(env, string);
+    }
+    demuxer_free(demuxer);
+    return result;
 }

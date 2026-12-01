@@ -1,5 +1,7 @@
 package com.onthecrow.projectcologne.core.playback
 
+import android.graphics.Bitmap
+
 enum class PlaybackStatus { Idle, Buffering, Ready, Ended, Error }
 
 /** Size of the displayed picture; [pixelRatio] is the width-to-height ratio of one pixel. */
@@ -22,4 +24,9 @@ data class PlaybackState(
     val videoDecoder: String? = null,
     val audioDecoder: String? = null,
     val errorMessage: String? = null,
+    /**
+     * The cover of the audio playing: from the file, its folder or online. Null until found, or when there
+     * is none. [media] meanwhile takes on the title and artist from the file's tags.
+     */
+    val artwork: Bitmap? = null,
 )

@@ -1,5 +1,7 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.Event
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackState
@@ -13,6 +15,8 @@ internal sealed interface AudioPlayerEvent : Event {
     data object OnSeekBackClick : AudioPlayerEvent
     data object OnSeekForwardClick : AudioPlayerEvent
 
+    data class OnOnlineCoverLookupToggle(val enabled: Boolean) : AudioPlayerEvent
+
     /** The slider's thumb is being dragged to [positionMs]. */
     data class OnSeek(val positionMs: Long) : AudioPlayerEvent
 
@@ -20,6 +24,10 @@ internal sealed interface AudioPlayerEvent : Event {
     data class OnSeekFinish(val positionMs: Long) : AudioPlayerEvent
 
     // Internal events
+    data class OnOnlineCoverLookupChange(val enabled: Boolean) : AudioPlayerEvent
+
+    data class OnArtworkLoad(val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent
+
     data class OnPlaybackChange(val playback: PlaybackState) : AudioPlayerEvent
 
     /** Debug builds only. */

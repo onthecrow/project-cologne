@@ -1,20 +1,29 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.viewModelScope
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
+import com.onthecrow.projectcologne.core.designsystem.util.seedColor
 import com.onthecrow.projectcologne.core.navigation.Navigator
+import com.onthecrow.projectcologne.core.playback.CoverArtSettings
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackDiagnostics
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 
 internal class AudioPlayerViewModel(
     reducer: AudioPlayerReducer,
     private val playbackController: PlaybackController,
     private val navigator: Navigator,
+    private val coverArtSettings: CoverArtSettings,
     destination: AudioPlayerDestination,
     diagnostics: PlaybackDiagnostics?,
 ) : BaseViewModel<AudioPlayerEvent, AudioPlayerState, AudioPlayerReducer>(
@@ -36,6 +45,19 @@ internal class AudioPlayerViewModel(
                 ),
             )
         }
+        coverArtSettings.isOnlineLookupEnabled
+            .onEach { onEvent(AudioPlayerEvent.OnOnlineCoverLookupChange(it)) }
+            .launchIn(viewModelScope)
+        // The player finds the cover; the screen themes the record by it.
+        playbackController.state
+            .map { playback -> playback.artwork?.takeIf { playback.media?.uri == destination.uri } }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .onEach { artwork ->
+                val color = withContext(Dispatchers.Default) { artwork.seedColor() }
+                onEvent(AudioPlayerEvent.OnArtworkLoad(artwork.asImageBitmap(), color))
+            }
+            .launchIn(viewModelScope)
         playbackController.state
             .onEach { onEvent(AudioPlayerEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
@@ -53,8 +75,11 @@ internal class AudioPlayerViewModel(
                 AudioPlayerEvent.OnSeekBackClick -> seekBy(-SEEK_STEP_MS)
                 AudioPlayerEvent.OnSeekForwardClick -> seekBy(SEEK_STEP_MS)
                 is AudioPlayerEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
+                is AudioPlayerEvent.OnOnlineCoverLookupToggle -> coverArtSettings.setOnlineLookupEnabled(event.enabled)
                 is AudioPlayerEvent.OnSeek,
                 is AudioPlayerEvent.OnPlaybackChange,
+                is AudioPlayerEvent.OnArtworkLoad,
+                is AudioPlayerEvent.OnOnlineCoverLookupChange,
                 is AudioPlayerEvent.OnDebugInfoChange,
                 -> Unit
             }

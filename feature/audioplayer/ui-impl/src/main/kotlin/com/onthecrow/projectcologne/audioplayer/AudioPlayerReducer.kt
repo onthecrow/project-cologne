@@ -10,6 +10,9 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnSeek -> state.copy(seekPositionMs = event.positionMs)
         is AudioPlayerEvent.OnSeekFinish -> state.copy(seekPositionMs = null, positionMs = event.positionMs)
         is AudioPlayerEvent.OnDebugInfoChange -> state.copy(debugInfo = event.info)
+        is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnArtworkLoad -> state.copy(artwork = event.artwork, artworkColor = event.color)
         AudioPlayerEvent.OnBackClick,
         AudioPlayerEvent.OnSeekBackClick,
         AudioPlayerEvent.OnSeekForwardClick,
@@ -19,9 +22,13 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
     private fun reducePlaybackChange(state: AudioPlayerState, event: AudioPlayerEvent.OnPlaybackChange): AudioPlayerState {
         val playback = event.playback
         // Something else took the player over, or it was stopped: the screen keeps what it showed.
-        if (playback.media?.uri != state.uri) return state.copy(isPlaying = false, isBuffering = false)
+        val media = playback.media
+        if (media?.uri != state.uri) return state.copy(isPlaying = false, isBuffering = false)
         val hasFailed = playback.status == PlaybackStatus.Error
         return state.copy(
+            // The player renames it by its tags once it has read them.
+            title = media.title,
+            artist = media.subtitle ?: state.artist,
             isPlaying = playback.playWhenReady && !hasFailed && playback.status != PlaybackStatus.Ended,
             isBuffering = playback.status == PlaybackStatus.Buffering,
             positionMs = playback.positionMs,

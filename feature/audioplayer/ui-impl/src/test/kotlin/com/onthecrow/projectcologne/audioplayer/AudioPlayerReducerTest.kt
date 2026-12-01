@@ -61,4 +61,13 @@ class AudioPlayerReducerTest {
         val state = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnDebugInfoChange(info))
         assertEquals(info, state.debugInfo)
     }
+
+    @Test
+    fun `the player's renaming by tags shows`() = runTest {
+        val named = AudioPlayerState(uri = media.uri, title = "Rammstein - Deutschland (hitmos.fm).mp3", artist = "From the library")
+        val renamed = playing.copy(media = media.copy(title = "DEUTSCHLAND", subtitle = null))
+        val state = reducer.reduce(named, AudioPlayerEvent.OnPlaybackChange(renamed))
+        assertEquals("DEUTSCHLAND", state.title)
+        assertEquals("From the library", state.artist)
+    }
 }

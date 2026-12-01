@@ -1,5 +1,7 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 
@@ -7,6 +9,12 @@ internal data class AudioPlayerState(
     val uri: String,
     val title: String,
     val artist: String? = null,
+    /** The cover art embedded in the file; null until loaded or when there is none. */
+    val artwork: ImageBitmap? = null,
+    /** The colour [artwork] is themed by; null without one. */
+    val artworkColor: Color? = null,
+    /** Whether a track with no cover of its own may have one looked up online. */
+    val isOnlineCoverLookupEnabled: Boolean = true,
     /** The user's intent, so the button doesn't flicker while buffering. */
     val isPlaying: Boolean = true,
     val isBuffering: Boolean = true,

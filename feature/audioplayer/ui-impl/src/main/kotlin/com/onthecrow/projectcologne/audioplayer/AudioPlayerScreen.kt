@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,6 +24,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackSeekBarView
+import com.onthecrow.projectcologne.core.designsystem.component.VinylRecordView
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.playback.debug.PlaybackDebugOverlay
 import com.onthecrow.projectcologne.core.designsystem.R as DesignR
@@ -57,6 +65,22 @@ internal fun AudioPlayerScreen(
                         )
                     }
                 },
+                actions = {
+                    var isMenuOpen by remember { mutableStateOf(false) }
+                    IconButton(onClick = { isMenuOpen = true }) {
+                        Icon(
+                            painter = painterResource(DesignR.drawable.ic_more_vert),
+                            contentDescription = stringResource(R.string.audioplayer_more),
+                        )
+                    }
+                    DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.audioplayer_online_covers)) },
+                            trailingIcon = { Checkbox(checked = state.isOnlineCoverLookupEnabled, onCheckedChange = null) },
+                            onClick = { onEvent(AudioPlayerEvent.OnOnlineCoverLookupToggle(!state.isOnlineCoverLookupEnabled)) },
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
@@ -72,22 +96,17 @@ internal fun AudioPlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(
+                VinylRecordView(
+                    isSpinning = state.isAdvancing,
+                    artwork = state.artwork,
+                    labelText = listOfNotNull(state.artist, state.title).joinToString(" • "),
+                    seed = state.uri.hashCode(),
+                    color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+                    holeColor = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .widthIn(max = 320.dp)
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(DesignR.drawable.ic_music_note),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(96.dp),
-                    )
-                }
+                        .widthIn(max = 360.dp),
+                )
                 Spacer(Modifier.height(32.dp))
                 Text(
                     text = state.title,

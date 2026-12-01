@@ -19,6 +19,7 @@ val audioPlayerModule = module {
             reducer = get(),
             playbackController = get(),
             navigator = get(),
+            coverArtSettings = get(),
             destination = destination,
             diagnostics = getOrNull(),
         )
