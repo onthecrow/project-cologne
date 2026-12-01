@@ -3,4 +3,9 @@
     <string name="audioplayer_decoder">Decoder: %1$s</string>
     <string name="audioplayer_more">More options</string>
     <string name="audioplayer_online_covers">Find covers online</string>
+    <string name="audioplayer_lyrics">Lyrics</string>
+    <string name="audioplayer_online_lyrics">Find lyrics online</string>
+    <string name="audioplayer_lyrics_not_found">No lyrics found for this song</string>
+    <string name="audioplayer_lyrics_not_found_offline">No lyrics in the file or beside it. Turn on “Find lyrics online” to look further.</string>
+    <string name="audioplayer_lyrics_source">Lyrics: %1$s</string>
 </resources>

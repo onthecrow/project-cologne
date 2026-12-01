@@ -73,6 +73,7 @@ internal class AudioPlayerViewModel(
                 is AudioPlayerEvent.OnPlayPauseClick ->
                     if (event.play) playbackController.resume() else playbackController.pause()
                 AudioPlayerEvent.OnSeekBackClick -> seekBy(-SEEK_STEP_MS)
+                AudioPlayerEvent.OnLyricsClick -> state.value.let { navigator.navigate(LyricsDestination(it.uri, it.title, it.artist)) }
                 AudioPlayerEvent.OnSeekForwardClick -> seekBy(SEEK_STEP_MS)
                 is AudioPlayerEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
                 is AudioPlayerEvent.OnOnlineCoverLookupToggle -> coverArtSettings.setOnlineLookupEnabled(event.enabled)

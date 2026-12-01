@@ -6,6 +6,10 @@ import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerReducer
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerScreen
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
+import com.onthecrow.projectcologne.audioplayer.LyricsDestination
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsReducer
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsScreen
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsViewModel
 import com.onthecrow.projectcologne.core.navigation.registerScreen
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
@@ -23,6 +27,22 @@ val audioPlayerModule = module {
             destination = destination,
             diagnostics = getOrNull(),
         )
+    }
+    single { LyricsReducer() }
+    viewModel { (destination: LyricsDestination) ->
+        LyricsViewModel(
+            reducer = get(),
+            playbackController = get(),
+            navigator = get(),
+            lyricsLoader = get(),
+            lyricsSettings = get(),
+            destination = destination,
+        )
+    }
+    registerScreen<LyricsDestination> { destination, modifier ->
+        val viewModel: LyricsViewModel = koinViewModel(parameters = { parametersOf(destination) })
+        val state by viewModel.state.collectAsStateWithLifecycle()
+        LyricsScreen(state = state, modifier = modifier, onEvent = viewModel::onEvent)
     }
     registerScreen<AudioPlayerDestination> { destination, modifier ->
         val viewModel: AudioPlayerViewModel = koinViewModel(parameters = { parametersOf(destination) })

@@ -1257,3 +1257,41 @@ JNI_NAME(FfmpegCoverArt, nativeReadTags)(JNIEnv *env, jclass clazz, jint fd, jst
     demuxer_free(demuxer);
     return result;
 }
+
+/** Whether [key] names a song text: `lyrics`, ID3's `lyrics-<desc>-<lang>`, Vorbis' `UNSYNCEDLYRICS` and `SYNCEDLYRICS`. */
+static int is_lyrics_key(const char *key) {
+    return av_strncasecmp(key, "lyrics", 6) == 0 || av_strcasecmp(key, "unsyncedlyrics") == 0 ||
+           av_strcasecmp(key, "syncedlyrics") == 0;
+}
+
+/** Collects the song texts in [metadata] into [result] from [count] on; returns the new count. */
+static int collect_lyrics(JNIEnv *env, const AVDictionary *metadata, jobjectArray result, int count, int capacity) {
+    const AVDictionaryEntry *entry = NULL;
+    while (count < capacity && (entry = av_dict_iterate(metadata, entry))) {
+        if (!is_lyrics_key(entry->key) || !entry->value[0]) continue;
+        jstring text = (*env)->NewStringUTF(env, entry->value);
+        if (!text) break;
+        (*env)->SetObjectArrayElement(env, result, count++, text);
+        (*env)->DeleteLocalRef(env, text);
+    }
+    return count;
+}
+
+/** The song texts in the tags of the media behind [fd], which it closes; NULL when it can't be opened. */
+JNIEXPORT jobjectArray JNICALL
+JNI_NAME(FfmpegCoverArt, nativeReadLyrics)(JNIEnv *env, jclass clazz, jint fd, jstring name) {
+    Demuxer *demuxer = demuxer_open_header(env, fd, name);
+    if (!demuxer) return NULL;
+    enum { CAPACITY = 8 };
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray result = string_class ? (*env)->NewObjectArray(env, CAPACITY, string_class, NULL) : NULL;
+    if (result) {
+        int count = collect_lyrics(env, demuxer->format->metadata, result, 0, CAPACITY);
+        for (unsigned i = 0; i < demuxer->format->nb_streams; i++) {
+            if (demuxer->format->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) continue;
+            count = collect_lyrics(env, demuxer->format->streams[i]->metadata, result, count, CAPACITY);
+        }
+    }
+    demuxer_free(demuxer);
+    return result;
+}

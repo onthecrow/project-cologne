@@ -66,6 +66,12 @@ internal fun AudioPlayerScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { onEvent(AudioPlayerEvent.OnLyricsClick) }) {
+                        Icon(
+                            painter = painterResource(DesignR.drawable.ic_lyrics),
+                            contentDescription = stringResource(R.string.audioplayer_lyrics),
+                        )
+                    }
                     var isMenuOpen by remember { mutableStateOf(false) }
                     IconButton(onClick = { isMenuOpen = true }) {
                         Icon(

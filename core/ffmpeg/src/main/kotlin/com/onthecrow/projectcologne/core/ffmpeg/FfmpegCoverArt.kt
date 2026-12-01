@@ -26,6 +26,14 @@ object FfmpegCoverArt {
         return Tags(title = clean(values[0]), artist = clean(values[1]), album = clean(values[2]))
     }
 
+    /** The song texts in the file's tags, as they are: plain or LRC. Empty when there are none. Blocking. */
+    fun readLyrics(context: Context, uri: Uri): List<String> {
+        val descriptor = FfmpegDemuxer.openDescriptor(context, uri) ?: return emptyList()
+        return nativeReadLyrics(descriptor.detachFd(), FfmpegDemuxer.displayName(context, uri))
+            ?.mapNotNull { it?.removePrefix("\uFEFF")?.takeIf(String::isNotBlank) }
+            .orEmpty()
+    }
+
     /** The file's name with its extension, which a content address usually hides; null when unknown. */
     fun fileName(context: Context, uri: Uri): String? = FfmpegDemuxer.displayName(context, uri)
 
@@ -35,6 +43,9 @@ object FfmpegCoverArt {
 
     @JvmStatic
     private external fun nativeRead(fd: Int, name: String?): ByteArray?
+
+    @JvmStatic
+    private external fun nativeReadLyrics(fd: Int, name: String?): Array<String?>?
 
     @JvmStatic
     private external fun nativeReadTags(fd: Int, name: String?): Array<String?>?

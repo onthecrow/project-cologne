@@ -2,12 +2,11 @@ package com.onthecrow.projectcologne.core.playback.impl.cover
 
 import android.content.Context
 import android.util.Log
+import com.onthecrow.projectcologne.core.playback.impl.net.Http
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
@@ -70,18 +69,7 @@ internal class OnlineCoverArt(context: Context) {
         return bestMatch(query, results)?.artworkUrl?.replace("100x100bb", "${ARTWORK_SIZE_PX}x${ARTWORK_SIZE_PX}bb")
     }
 
-    private fun get(url: String): ByteArray {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.setRequestProperty("User-Agent", "Cologne media player")
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
-            return connection.inputStream.use { it.readBytes() }
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private fun get(url: String): ByteArray = Http.get(url) ?: throw IOException("Not found: $url")
 
     private fun sha1(text: String): String =
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -91,7 +79,6 @@ internal class OnlineCoverArt(context: Context) {
         const val SEARCH_URL = "https://itunes.apple.com/search"
         const val RESULT_LIMIT = 10
         const val ARTWORK_SIZE_PX = 600
-        const val TIMEOUT_MS = 8_000
         const val MISS_TTL_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }

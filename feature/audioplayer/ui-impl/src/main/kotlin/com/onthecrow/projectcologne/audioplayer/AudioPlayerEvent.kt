@@ -13,6 +13,7 @@ internal sealed interface AudioPlayerEvent : Event {
     /** [play] is what the button asks for, the opposite of what the screen showed. */
     data class OnPlayPauseClick(val play: Boolean) : AudioPlayerEvent
     data object OnSeekBackClick : AudioPlayerEvent
+    data object OnLyricsClick : AudioPlayerEvent
     data object OnSeekForwardClick : AudioPlayerEvent
 
     data class OnOnlineCoverLookupToggle(val enabled: Boolean) : AudioPlayerEvent

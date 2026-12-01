@@ -15,6 +15,7 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnArtworkLoad -> state.copy(artwork = event.artwork, artworkColor = event.color)
         AudioPlayerEvent.OnBackClick,
         AudioPlayerEvent.OnSeekBackClick,
+        AudioPlayerEvent.OnLyricsClick,
         AudioPlayerEvent.OnSeekForwardClick,
         -> state
     }

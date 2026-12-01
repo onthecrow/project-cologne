@@ -2,7 +2,14 @@ package com.onthecrow.projectcologne.core.playback.impl.di
 
 import com.onthecrow.projectcologne.core.playback.CoverArtLoader
 import com.onthecrow.projectcologne.core.playback.CoverArtSettings
+import com.onthecrow.projectcologne.core.playback.LyricsLoader
+import com.onthecrow.projectcologne.core.playback.LyricsSettings
 import com.onthecrow.projectcologne.core.playback.MediaTagsReader
+import com.onthecrow.projectcologne.core.playback.impl.lyrics.LrcFileSource
+import com.onthecrow.projectcologne.core.playback.impl.lyrics.LrclibSource
+import com.onthecrow.projectcologne.core.playback.impl.lyrics.LyricsLoaderImpl
+import com.onthecrow.projectcologne.core.playback.impl.lyrics.LyricsPreferences
+import com.onthecrow.projectcologne.core.playback.impl.lyrics.TagLyricsSource
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.VideoFrameGrabber
 import com.onthecrow.projectcologne.core.playback.impl.cover.CoverArtLoaderImpl
@@ -23,5 +30,10 @@ val playbackModule = module {
     single { OnlineCoverArt(androidContext()) }
     single { MediaTagsReaderImpl(androidContext()) }
     single<MediaTagsReader> { get<MediaTagsReaderImpl>() }
+    single<LyricsSettings> { LyricsPreferences(androidContext()) }
+    single<LyricsLoader> {
+        // In order of preference: the user's own files first, then online.
+        LyricsLoaderImpl(androidContext(), get(), get(), listOf(LrcFileSource(androidContext()), TagLyricsSource(androidContext()), LrclibSource()))
+    }
     single<CoverArtLoader> { CoverArtLoaderImpl(androidContext(), get(), get(), get()) }
 }
