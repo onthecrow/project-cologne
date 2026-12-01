@@ -22,4 +22,7 @@ internal data class AudioPlayerState(
     val debugInfo: PlaybackDebugInfo? = null,
 ) : State {
     val shownPositionMs: Long get() = seekPositionMs ?: positionMs
+
+    /** The position moves on by itself: playing, not stalled, and the thumb isn't held. */
+    val isAdvancing: Boolean get() = isPlaying && !isBuffering && !hasFailed && seekPositionMs == null
 }

@@ -7,5 +7,6 @@ import com.onthecrow.projectcologne.library.domain.model.MediaFile
 internal class ResolveMediaFileUseCaseImpl(
     private val mediaFileRepository: MediaFileRepository,
 ) : ResolveMediaFileUseCase {
-    override suspend fun invoke(uri: String): MediaFile = mediaFileRepository.resolveMediaFile(uri)
+    override suspend fun invoke(uri: String, mimeType: String?): MediaFile =
+        mediaFileRepository.resolveMediaFile(uri, mimeType)
 }

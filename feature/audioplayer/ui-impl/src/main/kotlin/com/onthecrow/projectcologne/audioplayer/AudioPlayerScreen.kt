@@ -111,6 +111,7 @@ internal fun AudioPlayerScreen(
                     positionMs = state.shownPositionMs,
                     durationMs = state.durationMs,
                     enabled = state.isSeekable,
+                    isAdvancing = state.isAdvancing,
                     onSeek = { onEvent(AudioPlayerEvent.OnSeek(it)) },
                     onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(state.shownPositionMs)) },
                     modifier = Modifier.fillMaxWidth(),

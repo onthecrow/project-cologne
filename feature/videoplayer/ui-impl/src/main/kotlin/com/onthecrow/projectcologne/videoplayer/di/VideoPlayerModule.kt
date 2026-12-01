@@ -19,6 +19,7 @@ val videoPlayerModule = module {
             reducer = get(),
             playbackController = get(),
             navigator = get(),
+            frameGrabber = get(),
             destination = destination,
             diagnostics = getOrNull(),
         )

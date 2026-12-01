@@ -16,6 +16,7 @@ foreach(library ${FFMPEG_LIBRARIES})
 endforeach()
 
 # nativewindow: ANativeWindow_setBuffersTransform (API 26).
-target_link_libraries(cologne_ffmpeg ${FFMPEG_LIBRARIES} android nativewindow log)
+# jnigraphics: the frame grabber writes into Bitmaps.
+target_link_libraries(cologne_ffmpeg ${FFMPEG_LIBRARIES} android nativewindow jnigraphics log)
 # Google Play asks for 16 KB pages on target API 35+.
 target_link_options(cologne_ffmpeg PRIVATE -Wl,-z,max-page-size=16384)

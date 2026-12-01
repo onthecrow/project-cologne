@@ -23,8 +23,8 @@ internal class MediaFileRepositoryImpl(
         combine(pinnedMediaFiles(type), mediaStoreDataSource.observe(type)) { pinned, stored -> pinned + stored }
             .flowOn(dispatchersProvider.io)
 
-    override suspend fun resolveMediaFile(uri: String): MediaFile =
-        withContext(dispatchersProvider.io) { documentDataSource.resolve(uri) }
+    override suspend fun resolveMediaFile(uri: String, mimeType: String?): MediaFile =
+        withContext(dispatchersProvider.io) { documentDataSource.resolve(uri, mimeType) }
 
     /** The pinned files never stand in the way of the device's own. */
     private fun pinnedMediaFiles(type: MediaType): Flow<List<MediaFile>> = flow {

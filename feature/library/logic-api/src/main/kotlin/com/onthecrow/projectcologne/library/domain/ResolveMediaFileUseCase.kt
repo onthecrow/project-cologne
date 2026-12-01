@@ -8,5 +8,6 @@ import com.onthecrow.projectcologne.library.domain.model.MediaFile
  * the video player plays audio too.
  */
 interface ResolveMediaFileUseCase {
-    suspend operator fun invoke(uri: String): MediaFile
+    /** [mimeType] is what the sender said the file is; the provider's type wins unless it is a generic one. */
+    suspend operator fun invoke(uri: String, mimeType: String? = null): MediaFile
 }

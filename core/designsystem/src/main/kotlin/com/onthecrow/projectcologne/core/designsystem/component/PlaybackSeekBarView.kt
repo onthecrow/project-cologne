@@ -10,16 +10,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.designsystem.util.formatPlaybackTime
+import com.onthecrow.projectcologne.core.designsystem.util.rememberSmoothPosition
 
 /**
  * The position slider with the elapsed and total time under it. While the thumb is dragged the caller
- * shows the dragged position as [positionMs] and seeks on [onSeekFinish].
+ * shows the dragged position as [positionMs] and seeks on [onSeekFinish]. While [isAdvancing] the thumb
+ * moves on evenly between the reports of [positionMs]; the caller turns it off while the thumb is dragged.
  */
 @Composable
 fun PlaybackSeekBarView(
@@ -28,12 +31,14 @@ fun PlaybackSeekBarView(
     onSeek: (Long) -> Unit,
     onSeekFinish: () -> Unit,
     modifier: Modifier = Modifier,
+    isAdvancing: Boolean = false,
     enabled: Boolean = true,
     contentColor: Color = LocalContentColor.current,
 ) {
+    val smoothPositionMs by rememberSmoothPosition(positionMs, isAdvancing)
     Column(modifier = modifier) {
         Slider(
-            value = positionMs.coerceIn(0, durationMs.coerceAtLeast(0)).toFloat(),
+            value = smoothPositionMs.coerceIn(0f, durationMs.coerceAtLeast(0).toFloat()),
             onValueChange = { onSeek(it.toLong()) },
             onValueChangeFinished = onSeekFinish,
             valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),

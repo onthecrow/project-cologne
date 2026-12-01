@@ -50,12 +50,13 @@ class MainActivity : ComponentActivity() {
         openSharedFile(intent)
     }
 
-    /** "Open with" from another app: straight to the player of the file. */
+    /** "Open with" from another app: straight to the video or audio player of the file. */
     private fun openSharedFile(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val uri = intent.data?.toString() ?: return
+        val mimeType = intent.type
         lifecycleScope.launch {
-            val file = resolveMediaFileUseCase(uri)
+            val file = resolveMediaFileUseCase(uri, mimeType)
             navigator.navigate(
                 when (file.type) {
                     MediaType.Video -> VideoPlayerDestination(file.uri, file.name)

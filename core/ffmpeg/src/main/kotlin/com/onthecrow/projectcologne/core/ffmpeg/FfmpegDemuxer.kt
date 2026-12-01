@@ -162,7 +162,7 @@ internal class FfmpegDemuxer private constructor(private var handle: Long) : Clo
             return nativeCountTracks(descriptor.detachFd(), displayName(context, uri)).takeIf { it >= 0 }
         }
 
-        private fun openDescriptor(context: Context, uri: Uri): ParcelFileDescriptor? {
+        internal fun openDescriptor(context: Context, uri: Uri): ParcelFileDescriptor? {
             if (!FfmpegLibrary.isAvailable) return null
             return try {
                 when (uri.scheme) {

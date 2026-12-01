@@ -91,9 +91,15 @@ internal class PlaybackControllerImpl(
         _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0)) }
     }
 
+    override fun setScrubbing(enabled: Boolean) {
+        if (_state.value.media == null && enabled) return
+        player.isScrubbingModeEnabled = enabled
+    }
+
     override fun stop() {
         if (_state.value.media == null) return
         positionJob?.cancel()
+        player.isScrubbingModeEnabled = false
         player.stop()
         player.clearMediaItems()
         unbindService()

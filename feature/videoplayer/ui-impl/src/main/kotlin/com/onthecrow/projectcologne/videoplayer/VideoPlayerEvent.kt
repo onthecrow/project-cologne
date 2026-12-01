@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.videoplayer
 
+import com.onthecrow.projectcologne.core.designsystem.component.Filmstrip
 import com.onthecrow.projectcologne.core.mvi.Event
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackState
@@ -16,14 +17,17 @@ internal sealed interface VideoPlayerEvent : Event {
     data object OnSeekBackClick : VideoPlayerEvent
     data object OnSeekForwardClick : VideoPlayerEvent
 
-    /** The slider's thumb is being dragged to [positionMs]. */
+    /** The playhead is being dragged to [positionMs]; the player scrubs along. */
     data class OnSeek(val positionMs: Long) : VideoPlayerEvent
 
-    /** The thumb was let go at [positionMs]. */
+    /** The playhead was let go at [positionMs]. */
     data class OnSeekFinish(val positionMs: Long) : VideoPlayerEvent
 
     // Internal events
     data class OnPlaybackChange(val playback: PlaybackState) : VideoPlayerEvent
+
+    /** More frames of the seek bar's strip are decoded. */
+    data class OnFilmstripChange(val filmstrip: Filmstrip) : VideoPlayerEvent
 
     /** Nothing was touched for a while. */
     data object OnControlsTimeout : VideoPlayerEvent

@@ -17,6 +17,7 @@ internal class VideoPlayerReducer : Reducer<VideoPlayerState, VideoPlayerEvent> 
         VideoPlayerEvent.OnSeekForwardClick,
         -> state.copy(controlsVisible = true)
         is VideoPlayerEvent.OnDebugInfoChange -> state.copy(debugInfo = event.info)
+        is VideoPlayerEvent.OnFilmstripChange -> state.copy(filmstrip = event.filmstrip)
         VideoPlayerEvent.OnBackClick,
         VideoPlayerEvent.OnStop,
         -> state

@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.videoplayer
 
+import com.onthecrow.projectcologne.core.designsystem.component.Filmstrip
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 
@@ -11,8 +12,10 @@ internal data class VideoPlayerState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isSeekable: Boolean = false,
-    /** Where the slider's thumb is while it is dragged. */
+    /** Where the playhead is while it is dragged. */
     val seekPositionMs: Long? = null,
+    /** Frames along the video for the seek bar; filled in as they are decoded. */
+    val filmstrip: Filmstrip = Filmstrip.Empty,
     /** Width over height of the picture; zero until the first frame's size is known. */
     val aspectRatio: Float = 0f,
     val controlsVisible: Boolean = true,
@@ -24,4 +27,10 @@ internal data class VideoPlayerState(
     val debugInfo: PlaybackDebugInfo? = null,
 ) : State {
     val shownPositionMs: Long get() = seekPositionMs ?: positionMs
+
+    /** The position moves on by itself: playing, not stalled, and the playhead isn't held. */
+    val isAdvancing: Boolean get() = isPlaying && !isBuffering && !hasFailed && seekPositionMs == null
+
+    /** The playhead is dragged: the picture shows the moment under it. */
+    val isScrubbing: Boolean get() = seekPositionMs != null
 }

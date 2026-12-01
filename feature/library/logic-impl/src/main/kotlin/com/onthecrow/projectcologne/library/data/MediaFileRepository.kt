@@ -6,5 +6,5 @@ import kotlinx.coroutines.flow.Flow
 
 internal interface MediaFileRepository {
     fun observeMediaFiles(type: MediaType): Flow<List<MediaFile>>
-    suspend fun resolveMediaFile(uri: String): MediaFile
+    suspend fun resolveMediaFile(uri: String, mimeType: String? = null): MediaFile
 }

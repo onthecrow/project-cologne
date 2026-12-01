@@ -970,3 +970,205 @@ JNIEXPORT void JNICALL
 JNI_NAME(FfmpegDemuxer, nativeClose)(JNIEnv *env, jobject thiz, jlong handle) {
     demuxer_free((Demuxer *) (intptr_t) handle);
 }
+
+// --- Frame grabber -------------------------------------------------------------------------------
+//
+// Still frames of a video for the seek bar's filmstrip: the key frame at or before a moment, scaled into a
+// bitmap. Only key frames are decoded, so a frame costs one picture's decoding however long the GOP is.
+
+#include <android/bitmap.h>
+
+// Packets of the video stream to read after a seek before giving up on a frame.
+#define GRABBER_MAX_PACKETS 4096
+
+typedef struct {
+    Demuxer *demuxer;
+    int stream;
+    AVCodecContext *codec;
+    AVFrame *frame;
+    struct SwsContext *scaler;
+    int64_t start_time;
+} FrameGrabber;
+
+static void grabber_free(FrameGrabber *grabber) {
+    if (!grabber) return;
+    sws_freeContext(grabber->scaler);
+    av_frame_free(&grabber->frame);
+    avcodec_free_context(&grabber->codec);
+    demuxer_free(grabber->demuxer);
+    av_free(grabber);
+}
+
+/** The video stream to show: the default one, else the first, never cover art; -1 when there is none. */
+static int grabber_pick_stream(const AVFormatContext *format) {
+    int first = -1;
+    for (unsigned i = 0; i < format->nb_streams; i++) {
+        const AVStream *stream = format->streams[i];
+        if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) continue;
+        if (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) continue;
+        if (!avcodec_find_decoder(stream->codecpar->codec_id)) continue;
+        if (stream->disposition & AV_DISPOSITION_DEFAULT) return (int) i;
+        if (first < 0) first = (int) i;
+    }
+    return first;
+}
+
+/**
+ * Opens the video behind [fd], which the grabber owns from now on. Returns 0 when FFmpeg doesn't know the
+ * format or the media has no video it can decode.
+ */
+JNIEXPORT jlong JNICALL
+JNI_NAME(FfmpegFrameGrabber, nativeOpen)(JNIEnv *env, jclass clazz, jint fd, jstring name) {
+    FrameGrabber *grabber = av_mallocz(sizeof(FrameGrabber));
+    if (!grabber) {
+        close(fd);
+        return 0;
+    }
+    grabber->demuxer = demuxer_open_header(env, fd, name);
+    if (!grabber->demuxer) {
+        grabber_free(grabber);
+        return 0;
+    }
+    AVFormatContext *format = grabber->demuxer->format;
+    int result = avformat_find_stream_info(format, NULL);
+    if (result < 0) LOGW("Grabber: no stream info: %s", error_string(result));
+    grabber->stream = grabber_pick_stream(format);
+    if (grabber->stream < 0) {
+        grabber_free(grabber);
+        return 0;
+    }
+    for (unsigned i = 0; i < format->nb_streams; i++) {
+        if ((int) i != grabber->stream) format->streams[i]->discard = AVDISCARD_ALL;
+    }
+    AVStream *stream = format->streams[grabber->stream];
+    grabber->start_time = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
+
+    const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
+    grabber->codec = avcodec_alloc_context3(codec);
+    grabber->frame = av_frame_alloc();
+    if (!grabber->codec || !grabber->frame
+        || avcodec_parameters_to_context(grabber->codec, stream->codecpar) < 0) {
+        grabber_free(grabber);
+        return 0;
+    }
+    grabber->codec->pkt_timebase = stream->time_base;
+    // Key frames only, and no frame threading: it would hold a frame back until more packets come.
+    grabber->codec->skip_frame = AVDISCARD_NONKEY;
+    grabber->codec->thread_type = FF_THREAD_SLICE;
+    grabber->codec->thread_count = 0;
+    result = avcodec_open2(grabber->codec, codec, NULL);
+    if (result < 0) {
+        LOGW("Grabber: can't open %s: %s", codec->name, error_string(result));
+        grabber_free(grabber);
+        return 0;
+    }
+    return (jlong) (intptr_t) grabber;
+}
+
+/**
+ * Fills [info] with the picture's displayed width and height (non-square pixels applied, rotation not),
+ * its clockwise rotation in degrees and the duration in µs (-1 when unknown).
+ */
+JNIEXPORT void JNICALL
+JNI_NAME(FfmpegFrameGrabber, nativeGetInfo)(JNIEnv *env, jobject thiz, jlong handle, jlongArray info) {
+    FrameGrabber *grabber = (FrameGrabber *) (intptr_t) handle;
+    AVFormatContext *format = grabber->demuxer->format;
+    AVStream *stream = format->streams[grabber->stream];
+    int width = stream->codecpar->width;
+    int height = stream->codecpar->height;
+    AVRational aspect = av_guess_sample_aspect_ratio(format, stream, NULL);
+    if (aspect.num > 0 && aspect.den > 0) width = (int) av_rescale(width, aspect.num, aspect.den);
+    int64_t duration = -1;
+    if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
+        duration = format->duration;
+    } else if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0) {
+        duration = av_rescale_q(stream->duration, stream->time_base, AV_TIME_BASE_Q);
+    }
+    jlong values[4] = {width, height, stream_rotation(stream), duration};
+    (*env)->SetLongArrayRegion(env, info, 0, 4, values);
+}
+
+/** Decodes the first frame from where the demuxer is. Returns 0, AVERROR_EOF or another negative AVERROR. */
+static int grabber_decode_next(FrameGrabber *grabber) {
+    AVFormatContext *format = grabber->demuxer->format;
+    AVPacket *packet = grabber->demuxer->packet;
+    int packets = 0;
+    int result;
+    while ((result = avcodec_receive_frame(grabber->codec, grabber->frame)) == AVERROR(EAGAIN)) {
+        if (packets++ >= GRABBER_MAX_PACKETS) return AVERROR(ETIMEDOUT);
+        result = av_read_frame(format, packet);
+        if (result == AVERROR_EOF) {
+            // Whatever the decoder still holds.
+            avcodec_send_packet(grabber->codec, NULL);
+            continue;
+        }
+        if (result < 0) return result;
+        if (packet->stream_index == grabber->stream) {
+            result = avcodec_send_packet(grabber->codec, packet);
+            if (result < 0 && result != AVERROR(EAGAIN) && result != AVERROR_INVALIDDATA) {
+                av_packet_unref(packet);
+                return result;
+            }
+        }
+        av_packet_unref(packet);
+    }
+    return result;
+}
+
+/**
+ * Scales the key frame at or before [time_us] into [bitmap], an RGBA_8888 one of any size. Returns the frame's
+ * time in µs, or a negative AVERROR when there is no frame to show.
+ */
+JNIEXPORT jlong JNICALL
+JNI_NAME(FfmpegFrameGrabber, nativeGrab)(JNIEnv *env, jobject thiz, jlong handle, jlong time_us, jobject bitmap) {
+    FrameGrabber *grabber = (FrameGrabber *) (intptr_t) handle;
+    AVFormatContext *format = grabber->demuxer->format;
+    AVStream *stream = format->streams[grabber->stream];
+
+    int64_t target = grabber->start_time + av_rescale_q(time_us, AV_TIME_BASE_Q, stream->time_base);
+    int result = av_seek_frame(format, grabber->stream, target, AVSEEK_FLAG_BACKWARD);
+    // Some demuxers only seek by any frame; the decoder still waits for a key one.
+    if (result < 0) result = av_seek_frame(format, grabber->stream, target, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+    if (result < 0 && time_us > 0) return result;
+    avcodec_flush_buffers(grabber->codec);
+
+    result = grabber_decode_next(grabber);
+    if (result < 0) return result;
+    AVFrame *frame = grabber->frame;
+
+    AndroidBitmapInfo info;
+    void *pixels = NULL;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS
+        || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) {
+        av_frame_unref(frame);
+        return AVERROR(EINVAL);
+    }
+    struct SwsContext *previous = grabber->scaler;
+    grabber->scaler = sws_getCachedContext(grabber->scaler, frame->width, frame->height, frame->format,
+                                           (int) info.width, (int) info.height, AV_PIX_FMT_RGBA,
+                                           SWS_BILINEAR, NULL, NULL, NULL);
+    if (!grabber->scaler || AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        av_frame_unref(frame);
+        return AVERROR(EINVAL);
+    }
+    if (grabber->scaler != previous) {
+        int full_range = frame->color_range == AVCOL_RANGE_JPEG;
+        sws_setColorspaceDetails(grabber->scaler, sws_getCoefficients(video_colorspace(frame)), full_range,
+                                 sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+    }
+    uint8_t *planes[4] = {pixels, NULL, NULL, NULL};
+    int strides[4] = {(int) info.stride, 0, 0, 0};
+    sws_scale(grabber->scaler, (const uint8_t *const *) frame->data, frame->linesize, 0, frame->height, planes, strides);
+    AndroidBitmap_unlockPixels(env, bitmap);
+
+    int64_t pts = frame->best_effort_timestamp;
+    av_frame_unref(frame);
+    if (pts == AV_NOPTS_VALUE) return time_us;
+    int64_t frame_us = av_rescale_q(pts - grabber->start_time, stream->time_base, AV_TIME_BASE_Q);
+    return frame_us < 0 ? 0 : frame_us;
+}
+
+JNIEXPORT void JNICALL
+JNI_NAME(FfmpegFrameGrabber, nativeClose)(JNIEnv *env, jobject thiz, jlong handle) {
+    grabber_free((FrameGrabber *) (intptr_t) handle);
+}

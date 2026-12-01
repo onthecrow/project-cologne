@@ -16,6 +16,12 @@ interface PlaybackController {
     fun pause()
     fun seekTo(positionMs: Long)
 
+    /**
+     * While on, the user drags through the media: [seekTo] shows the frame of each moment as soon as it can,
+     * skipping moments the decoder can't keep up with, and playback holds still. Off resumes as before.
+     */
+    fun setScrubbing(enabled: Boolean)
+
     /** Stops playback and forgets the media. */
     fun stop()
 
