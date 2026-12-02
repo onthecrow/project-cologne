@@ -1295,3 +1295,128 @@ JNI_NAME(FfmpegCoverArt, nativeReadLyrics)(JNIEnv *env, jclass clazz, jint fd, j
     demuxer_free(demuxer);
     return result;
 }
+
+// ---- PCM for scratching -------------------------------------------------------------------------------
+
+/**
+ * Decodes the audio behind [fd], which it closes, from [start_us] on into [output]: mono, 16-bit, at
+ * [sample_rate], as many samples as it holds or as there are. Returns the number written, or a negative
+ * AVERROR when there is no audio it can decode.
+ */
+JNIEXPORT jint JNICALL
+JNI_NAME(FfmpegPcmReader, nativeRead)(JNIEnv *env, jclass clazz, jint fd, jstring name, jlong start_us,
+                                      jshortArray output, jint sample_rate, jint channels) {
+    if (channels != 1 && channels != 2) return AVERROR(EINVAL);
+    Demuxer *demuxer = demuxer_open_header(env, fd, name);
+    if (!demuxer) return AVERROR_INVALIDDATA;
+    AVFormatContext *format = demuxer->format;
+    int result = avformat_find_stream_info(format, NULL);
+    int index = result >= 0 ? av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0) : result;
+    if (index < 0) {
+        demuxer_free(demuxer);
+        return index;
+    }
+    AVStream *stream = format->streams[index];
+    for (unsigned i = 0; i < format->nb_streams; i++) {
+        if ((int) i != index) format->streams[i]->discard = AVDISCARD_ALL;
+    }
+    const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
+    AVCodecContext *context = codec ? avcodec_alloc_context3(codec) : NULL;
+    result = context ? avcodec_parameters_to_context(context, stream->codecpar) : AVERROR_DECODER_NOT_FOUND;
+    if (result >= 0) result = avcodec_open2(context, codec, NULL);
+    AVFrame *frame = av_frame_alloc();
+    if (result < 0 || !frame) {
+        av_frame_free(&frame);
+        avcodec_free_context(&context);
+        demuxer_free(demuxer);
+        return result < 0 ? result : AVERROR(ENOMEM);
+    }
+
+    int64_t start_time = format->start_time != AV_NOPTS_VALUE ? format->start_time : 0;
+    if (start_us > 0) {
+        int64_t target = av_rescale_q(start_us + start_time, AV_TIME_BASE_Q, stream->time_base);
+        if (av_seek_frame(format, index, target, AVSEEK_FLAG_BACKWARD) < 0) start_us = 0;
+    }
+
+    // In frames: a sample of each channel, interleaved.
+    jsize capacity = (*env)->GetArrayLength(env, output) / channels;
+    jshort *out = (*env)->GetShortArrayElements(env, output, NULL);
+    SwrContext *resampler = NULL;
+    int16_t *converted = NULL;
+    int converted_capacity = 0;
+    int written = 0;
+    // Samples to drop before [start_us]: the seek lands on a packet at or before it.
+    int64_t skip = -1;
+    AVPacket *packet = demuxer->packet;
+    int draining = 0;
+    // Set when the audio can't be converted: nothing more to do. Until the first frame there is simply
+    // none yet (a cover picture may come first, or a decoder may want a few packets).
+    int failed = 0;
+    while (written < capacity) {
+        if (!draining) {
+            result = av_read_frame(format, packet);
+            if (result < 0) {
+                draining = 1;
+                avcodec_send_packet(context, NULL);
+            } else {
+                if (packet->stream_index == index) avcodec_send_packet(context, packet);
+                av_packet_unref(packet);
+            }
+        }
+        while (written < capacity && avcodec_receive_frame(context, frame) >= 0) {
+            if (!resampler) {
+                AVChannelLayout in_layout = {0};
+                AVChannelLayout out_layout = channels == 2 ? (AVChannelLayout) AV_CHANNEL_LAYOUT_STEREO
+                                                           : (AVChannelLayout) AV_CHANNEL_LAYOUT_MONO;
+                if (frame->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
+                    av_channel_layout_default(&in_layout, frame->ch_layout.nb_channels);
+                } else {
+                    av_channel_layout_copy(&in_layout, &frame->ch_layout);
+                }
+                if (swr_alloc_set_opts2(&resampler, &out_layout, AV_SAMPLE_FMT_S16, sample_rate, &in_layout, frame->format,
+                                        frame->sample_rate, 0, NULL) < 0 || swr_init(resampler) < 0) {
+                    swr_free(&resampler);
+                }
+                av_channel_layout_uninit(&in_layout);
+                if (!resampler) {
+                    failed = 1;
+                    break;
+                }
+            }
+            if (skip < 0) {
+                int64_t pts = frame->best_effort_timestamp;
+                int64_t frame_us = pts == AV_NOPTS_VALUE ? start_us
+                                                         : av_rescale_q(pts, stream->time_base, AV_TIME_BASE_Q) - start_time;
+                skip = start_us > frame_us ? (start_us - frame_us) * sample_rate / AV_TIME_BASE : 0;
+            }
+            int needed = swr_get_out_samples(resampler, frame->nb_samples);
+            if (needed > converted_capacity) {
+                av_freep(&converted);
+                converted = av_malloc_array(needed, channels * sizeof(int16_t));
+                converted_capacity = converted ? needed : 0;
+                if (!converted) break;
+            }
+            uint8_t *planes[1] = {(uint8_t *) converted};
+            int count = swr_convert(resampler, planes, needed, (const uint8_t **) frame->extended_data, frame->nb_samples);
+            av_frame_unref(frame);
+            int from = 0;
+            if (skip > 0) {
+                from = (int) FFMIN(skip, count);
+                skip -= from;
+            }
+            int take = FFMIN(count - from, capacity - written);
+            if (take > 0) {
+                memcpy(out + written * channels, converted + from * channels, take * channels * sizeof(int16_t));
+                written += take;
+            }
+        }
+        if (draining || failed) break;
+    }
+    (*env)->ReleaseShortArrayElements(env, output, out, 0);
+    av_freep(&converted);
+    swr_free(&resampler);
+    av_frame_free(&frame);
+    avcodec_free_context(&context);
+    demuxer_free(demuxer);
+    return written;
+}

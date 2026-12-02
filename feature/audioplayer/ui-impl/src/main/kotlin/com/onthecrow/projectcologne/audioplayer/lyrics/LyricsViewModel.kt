@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.audioplayer.lyrics
 import androidx.lifecycle.viewModelScope
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
 import com.onthecrow.projectcologne.audioplayer.LyricsDestination
+import com.onthecrow.projectcologne.audioplayer.LyricsVersionsDestination
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.LyricsLoader
@@ -10,11 +11,10 @@ import com.onthecrow.projectcologne.core.playback.LyricsSettings
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal class LyricsViewModel(
     reducer: LyricsReducer,
@@ -42,6 +42,14 @@ internal class LyricsViewModel(
             .onEach { onEvent(LyricsEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
         load()
+        lyricsSettings.chosenLyrics(destination.uri)
+            .onEach { onEvent(LyricsEvent.OnChoiceChange(it)) }
+            .launchIn(viewModelScope)
+        // Found from the list of versions after it failed here: shown here too.
+        lyricsLoader.saved
+            .filter { it == destination.uri && loadJob?.isActive != true && state.value.error != null }
+            .onEach { load() }
+            .launchIn(viewModelScope)
         lyricsSettings.isOnlineLookupEnabled
             .drop(1)
             .onEach { enabled ->
@@ -55,12 +63,7 @@ internal class LyricsViewModel(
     private fun load() {
         loadJob = viewModelScope.launch {
             onEvent(LyricsEvent.OnLoadStart)
-            val uri = state.value.uri
-            // The length tells versions of a song apart online; the player knows it a moment after it starts.
-            val durationMs = withTimeoutOrNull(DURATION_WAIT_MS) {
-                playbackController.state.first { it.media?.uri != uri || it.durationMs > 0 }
-            }?.takeIf { it.media?.uri == uri }?.durationMs
-            onEvent(LyricsEvent.OnLyricsLoad(lyricsLoader.load(uri, durationMs)))
+            onEvent(LyricsEvent.OnLyricsLoad(loadLyrics(state.value.uri, playbackController, lyricsLoader)))
         }
     }
 
@@ -78,9 +81,12 @@ internal class LyricsViewModel(
                 LyricsEvent.OnSeekForwardClick -> seekBy(AudioPlayerViewModel.SEEK_STEP_MS)
                 is LyricsEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
                 is LyricsEvent.OnOnlineLookupToggle -> lyricsSettings.setOnlineLookupEnabled(event.enabled)
+                LyricsEvent.OnVersionsClick -> state.value.let { navigator.navigate(LyricsVersionsDestination(it.uri, it.title, it.artist)) }
+                LyricsEvent.OnRetryClick -> if (loadJob?.isActive != true) load()
                 is LyricsEvent.OnSeek,
                 LyricsEvent.OnLoadStart,
                 is LyricsEvent.OnLyricsLoad,
+                is LyricsEvent.OnChoiceChange,
                 is LyricsEvent.OnOnlineLookupChange,
                 is LyricsEvent.OnPlaybackChange,
                 -> Unit
@@ -95,7 +101,4 @@ internal class LyricsViewModel(
         playbackController.seekTo(if (playback.durationMs > 0) target.coerceIn(0, playback.durationMs) else target)
     }
 
-    private companion object {
-        const val DURATION_WAIT_MS = 3_000L
-    }
 }

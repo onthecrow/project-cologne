@@ -6,7 +6,13 @@ import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 internal class LyricsReducer : Reducer<LyricsState, LyricsEvent> {
     override suspend fun reduce(state: LyricsState, event: LyricsEvent): LyricsState = when (event) {
         LyricsEvent.OnLoadStart -> state.copy(isLoading = true)
-        is LyricsEvent.OnLyricsLoad -> state.copy(isLoading = false, lyrics = event.lyrics ?: state.lyrics)
+        // Nothing found on a second look (offline, say) keeps what was found before.
+        is LyricsEvent.OnLyricsLoad -> state.copy(
+            isLoading = false,
+            variants = event.result.variants.ifEmpty { state.variants },
+            error = event.result.error,
+        )
+        is LyricsEvent.OnChoiceChange -> state.copy(chosenId = event.id)
         is LyricsEvent.OnOnlineLookupChange -> state.copy(isOnlineLookupEnabled = event.enabled)
         is LyricsEvent.OnOnlineLookupToggle -> state.copy(isOnlineLookupEnabled = event.enabled)
         is LyricsEvent.OnPlayPauseClick -> state.copy(isPlaying = event.play)
@@ -16,6 +22,8 @@ internal class LyricsReducer : Reducer<LyricsState, LyricsEvent> {
         is LyricsEvent.OnLineClick -> state.copy(positionMs = event.startMs)
         is LyricsEvent.OnPlaybackChange -> reducePlayback(state, event)
         LyricsEvent.OnBackClick,
+        LyricsEvent.OnVersionsClick,
+        LyricsEvent.OnRetryClick,
         LyricsEvent.OnSeekBackClick,
         LyricsEvent.OnSeekForwardClick,
         -> state

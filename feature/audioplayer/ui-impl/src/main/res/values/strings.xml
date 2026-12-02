@@ -8,4 +8,24 @@
     <string name="audioplayer_lyrics_not_found">No lyrics found for this song</string>
     <string name="audioplayer_lyrics_not_found_offline">No lyrics in the file or beside it. Turn on “Find lyrics online” to look further.</string>
     <string name="audioplayer_lyrics_source">Lyrics: %1$s</string>
+    <string name="audioplayer_lyrics_versions">Versions (%1$d)</string>
+    <string name="audioplayer_lyrics_versions_title">Lyrics versions</string>
+    <string name="audioplayer_lyrics_retry">Retry</string>
+    <string name="audioplayer_lyrics_error_connection">Couldn’t look for lyrics online: no connection.</string>
+    <string name="audioplayer_lyrics_error_timeout">The lyrics service didn’t answer in 10 seconds.</string>
+    <string name="audioplayer_lyrics_error_busy">The lyrics service is busy. Try again in a minute.</string>
+    <string name="audioplayer_lyrics_error_service">The lyrics service answered with an error.</string>
+    <string name="audioplayer_script_japanese">Japanese</string>
+    <string name="audioplayer_script_chinese">Chinese</string>
+    <string name="audioplayer_script_korean">Korean</string>
+    <string name="audioplayer_script_cyrillic">Cyrillic</string>
+    <string name="audioplayer_script_romaji">Romaji</string>
+    <string name="audioplayer_script_english">English</string>
+    <string name="audioplayer_script_latin">Latin</string>
+    <string name="audioplayer_script_other">Other script</string>
+    <string name="audioplayer_timing_words">Word sync</string>
+    <string name="audioplayer_timing_lines">Line sync</string>
+    <string name="audioplayer_timing_none">No sync</string>
+    <string name="audioplayer_style_cover">Cover</string>
+    <string name="audioplayer_style_vinyl">Vinyl record</string>
 </resources>

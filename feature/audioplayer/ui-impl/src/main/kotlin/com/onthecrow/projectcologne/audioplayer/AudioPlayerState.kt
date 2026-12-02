@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.audioplayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
+import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 
 internal data class AudioPlayerState(
@@ -15,6 +16,7 @@ internal data class AudioPlayerState(
     val artworkColor: Color? = null,
     /** Whether a track with no cover of its own may have one looked up online. */
     val isOnlineCoverLookupEnabled: Boolean = true,
+    val artworkStyle: ArtworkStyle = ArtworkStyle.Vinyl,
     /** The user's intent, so the button doesn't flicker while buffering. */
     val isPlaying: Boolean = true,
     val isBuffering: Boolean = true,
@@ -23,6 +25,8 @@ internal data class AudioPlayerState(
     val isSeekable: Boolean = false,
     /** Where the slider's thumb is while it is dragged. */
     val seekPositionMs: Long? = null,
+    /** The seek is the record turned by hand, which holds the music; else the slider, the music playing on. */
+    val isSeekByHand: Boolean = false,
     val decoder: String? = null,
     val hasFailed: Boolean = false,
     val errorMessage: String? = null,

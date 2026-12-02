@@ -297,6 +297,7 @@ internal class PlaybackControllerImpl(
     private fun Format.describeCodec(): String? = codecs ?: sampleMimeType
 
     private companion object {
+
         const val TAG = "PlaybackController"
         const val POSITION_UPDATE_INTERVAL_MS = 250L
 

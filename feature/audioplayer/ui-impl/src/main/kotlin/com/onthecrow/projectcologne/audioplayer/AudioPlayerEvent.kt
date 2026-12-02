@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.audioplayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.Event
+import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 
@@ -16,15 +17,20 @@ internal sealed interface AudioPlayerEvent : Event {
     data object OnLyricsClick : AudioPlayerEvent
     data object OnSeekForwardClick : AudioPlayerEvent
 
+    data class OnArtworkStyleSelect(val style: ArtworkStyle) : AudioPlayerEvent
+
     data class OnOnlineCoverLookupToggle(val enabled: Boolean) : AudioPlayerEvent
 
     /** The slider's thumb is being dragged to [positionMs]. */
-    data class OnSeek(val positionMs: Long) : AudioPlayerEvent
+    /** [byHand]: the record itself turned by hand, not the slider: it scratches. */
+    data class OnSeek(val positionMs: Long, val byHand: Boolean = false) : AudioPlayerEvent
 
     /** The thumb was let go at [positionMs]. */
     data class OnSeekFinish(val positionMs: Long) : AudioPlayerEvent
 
     // Internal events
+    data class OnArtworkStyleChange(val style: ArtworkStyle) : AudioPlayerEvent
+
     data class OnOnlineCoverLookupChange(val enabled: Boolean) : AudioPlayerEvent
 
     data class OnArtworkLoad(val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent

@@ -1,6 +1,7 @@
 package com.onthecrow.projectcologne.core.playback.impl.lyrics
 
 import com.onthecrow.projectcologne.core.playback.LyricsLine
+import com.onthecrow.projectcologne.core.playback.LyricsWord
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,9 +39,25 @@ class LrcParserTest {
     }
 
     @Test
-    fun `fractions of any length and word times`() {
-        val lyrics = LrcParser.parse("[00:01.5]a\n[00:02.250]<00:02.25>b <00:02.80>c", "test")!!
-        assertEquals(listOf(LyricsLine(1_500, "a"), LyricsLine(2_250, "b c")), lyrics.lines)
+    fun `fractions of any length`() {
+        val lyrics = LrcParser.parse("[00:01.5]a\n[00:02.250]b", "test")!!
+        assertEquals(listOf(LyricsLine(1_500, "a"), LyricsLine(2_250, "b")), lyrics.lines)
+        assertFalse(lyrics.isWordSynced)
+    }
+
+    @Test
+    fun `word times make words, the first one at the line's time when it has none`() {
+        val lyrics = LrcParser.parse("[00:02.00]Du  <00:02.50>hast <00:03.10>mich", "test")!!
+        val line = lyrics.lines.single()
+        assertEquals("Du hast mich", line.text)
+        assertEquals(listOf(LyricsWord(2_000, "Du "), LyricsWord(2_500, "hast "), LyricsWord(3_100, "mich")), line.words)
+        assertTrue(lyrics.isWordSynced)
+    }
+
+    @Test
+    fun `a line sung again has its words later too`() {
+        val lyrics = LrcParser.parse("[00:10.00][00:30.00]<00:10.00>a <00:11.00>b", "test")!!
+        assertEquals(listOf(30_000L, 31_000L), lyrics.lines[1].words!!.map { it.startMs })
     }
 
     @Test

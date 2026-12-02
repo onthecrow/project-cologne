@@ -7,9 +7,13 @@ import com.onthecrow.projectcologne.audioplayer.AudioPlayerReducer
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerScreen
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
 import com.onthecrow.projectcologne.audioplayer.LyricsDestination
+import com.onthecrow.projectcologne.audioplayer.LyricsVersionsDestination
 import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsReducer
 import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsScreen
 import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsViewModel
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsVersionsReducer
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsVersionsScreen
+import com.onthecrow.projectcologne.audioplayer.lyrics.LyricsVersionsViewModel
 import com.onthecrow.projectcologne.core.navigation.registerScreen
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
@@ -24,6 +28,8 @@ val audioPlayerModule = module {
             playbackController = get(),
             navigator = get(),
             coverArtSettings = get(),
+            appearanceSettings = get(),
+            scrubSound = get(),
             destination = destination,
             diagnostics = getOrNull(),
         )
@@ -38,6 +44,22 @@ val audioPlayerModule = module {
             lyricsSettings = get(),
             destination = destination,
         )
+    }
+    single { LyricsVersionsReducer() }
+    viewModel { (destination: LyricsVersionsDestination) ->
+        LyricsVersionsViewModel(
+            reducer = get(),
+            playbackController = get(),
+            navigator = get(),
+            lyricsLoader = get(),
+            lyricsSettings = get(),
+            destination = destination,
+        )
+    }
+    registerScreen<LyricsVersionsDestination> { destination, modifier ->
+        val viewModel: LyricsVersionsViewModel = koinViewModel(parameters = { parametersOf(destination) })
+        val state by viewModel.state.collectAsStateWithLifecycle()
+        LyricsVersionsScreen(state = state, modifier = modifier, onEvent = viewModel::onEvent)
     }
     registerScreen<LyricsDestination> { destination, modifier ->
         val viewModel: LyricsViewModel = koinViewModel(parameters = { parametersOf(destination) })

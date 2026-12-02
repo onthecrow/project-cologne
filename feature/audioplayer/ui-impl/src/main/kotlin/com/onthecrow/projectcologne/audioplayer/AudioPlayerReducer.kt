@@ -7,9 +7,12 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
     override suspend fun reduce(state: AudioPlayerState, event: AudioPlayerEvent): AudioPlayerState = when (event) {
         is AudioPlayerEvent.OnPlaybackChange -> reducePlaybackChange(state, event)
         is AudioPlayerEvent.OnPlayPauseClick -> state.copy(isPlaying = event.play)
-        is AudioPlayerEvent.OnSeek -> state.copy(seekPositionMs = event.positionMs)
+        is AudioPlayerEvent.OnSeek -> state.copy(seekPositionMs = event.positionMs, isSeekByHand = event.byHand)
         is AudioPlayerEvent.OnSeekFinish -> state.copy(seekPositionMs = null, positionMs = event.positionMs)
         is AudioPlayerEvent.OnDebugInfoChange -> state.copy(debugInfo = event.info)
+
+        is AudioPlayerEvent.OnArtworkStyleChange -> state.copy(artworkStyle = event.style)
+        is AudioPlayerEvent.OnArtworkStyleSelect -> state.copy(artworkStyle = event.style)
         is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnArtworkLoad -> state.copy(artwork = event.artwork, artworkColor = event.color)

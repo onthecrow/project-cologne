@@ -17,6 +17,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,12 +26,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +48,7 @@ import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackSeekBarView
 import com.onthecrow.projectcologne.core.designsystem.component.VinylRecordView
+import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.playback.debug.PlaybackDebugOverlay
 import com.onthecrow.projectcologne.core.designsystem.R as DesignR
@@ -80,6 +88,17 @@ internal fun AudioPlayerScreen(
                         )
                     }
                     DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+                        ArtworkStyle.entries.forEach { style ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(style.label)) },
+                                leadingIcon = { RadioButton(selected = state.artworkStyle == style, onClick = null) },
+                                onClick = {
+                                    isMenuOpen = false
+                                    onEvent(AudioPlayerEvent.OnArtworkStyleSelect(style))
+                                },
+                            )
+                        }
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.audioplayer_online_covers)) },
                             trailingIcon = { Checkbox(checked = state.isOnlineCoverLookupEnabled, onCheckedChange = null) },
@@ -102,17 +121,43 @@ internal fun AudioPlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                VinylRecordView(
-                    isSpinning = state.isAdvancing,
-                    artwork = state.artwork,
-                    labelText = listOfNotNull(state.artist, state.title).joinToString(" • "),
-                    seed = state.uri.hashCode(),
-                    color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
-                    holeColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 360.dp),
-                )
+                val artworkModifier = Modifier
+                    .weight(1f, fill = false)
+                    .widthIn(max = 360.dp)
+                // Where the music was when a finger took the record.
+                var handTurnStart by remember { mutableStateOf<Long?>(null) }
+                // A new style needs a view here.
+                when (state.artworkStyle) {
+                    ArtworkStyle.Cover -> CoverArtView(artwork = state.artwork, modifier = artworkModifier)
+                    ArtworkStyle.Vinyl -> VinylRecordView(
+                        isSpinning = isRecordSpinning(state),
+                        artwork = state.artwork,
+                        labelText = listOfNotNull(state.artist, state.title).joinToString(" • "),
+                        seed = state.uri.hashCode(),
+                        // Turned by hand, the record goes with the hand; the slider leaves it playing.
+                        scrubPositionMs = state.seekPositionMs?.takeIf { state.isSeekByHand },
+                        // An easter egg: the record turns by hand, as far as the finger goes, and the music with it.
+                        onHandTurn = if (state.isSeekable) {
+                            { offsetMs ->
+                                val from = handTurnStart ?: state.shownPositionMs.also { handTurnStart = it }
+                                val wanted = from + offsetMs
+                                val to = if (state.durationMs > 0) wanted.coerceIn(0, state.durationMs) else wanted.coerceAtLeast(0)
+                                onEvent(AudioPlayerEvent.OnSeek(to, byHand = true))
+                                to - from
+                            }
+                        } else {
+                            null
+                        },
+                        onHandRelease = {
+                            handTurnStart = null
+                            onEvent(AudioPlayerEvent.OnSeekFinish(state.shownPositionMs))
+                        },
+                        playsOnRelease = state.isPlaying && !state.hasFailed,
+                        color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+                        holeColor = MaterialTheme.colorScheme.surface,
+                        modifier = artworkModifier,
+                    )
+                }
                 Spacer(Modifier.height(32.dp))
                 Text(
                     text = state.title,
@@ -173,6 +218,36 @@ internal fun AudioPlayerScreen(
     }
 }
 
+/** The cover as it is, or a note when there is none. */
+@Composable
+private fun CoverArtView(artwork: ImageBitmap?, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (artwork != null) {
+            Image(bitmap = artwork, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(
+                painter = painterResource(DesignR.drawable.ic_music_note),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(96.dp),
+            )
+        }
+    }
+}
+
+/** What the style is called in the menu. */
+private val ArtworkStyle.label: Int
+    get() = when (this) {
+        ArtworkStyle.Cover -> R.string.audioplayer_style_cover
+        ArtworkStyle.Vinyl -> R.string.audioplayer_style_vinyl
+    }
+
 @Preview
 @Composable
 private fun AudioPlayerScreenPreview() {
@@ -191,3 +266,24 @@ private fun AudioPlayerScreenPreview() {
         )
     }
 }
+
+/**
+ * Whether the record turns: as the music advances, but over a stall too short to see. A seek, the record's
+ * own by hand among them, stalls the player a moment; slowing the record down and up for that is a hitch.
+ */
+@Composable
+private fun isRecordSpinning(state: AudioPlayerState): Boolean {
+    val isStalled by produceState(initialValue = false, state.isBuffering) {
+        if (state.isBuffering) {
+            delay(VISIBLE_STALL_MS)
+            value = true
+        } else {
+            value = false
+        }
+    }
+    val isHeldByHand = state.seekPositionMs != null && state.isSeekByHand
+    return state.isPlaying && !state.hasFailed && !isHeldByHand && !isStalled
+}
+
+/** A stall shorter than this the record turns through. */
+private const val VISIBLE_STALL_MS = 500L

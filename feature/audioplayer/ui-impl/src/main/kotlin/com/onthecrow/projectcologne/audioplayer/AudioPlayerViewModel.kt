@@ -6,6 +6,8 @@ import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.designsystem.util.seedColor
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.CoverArtSettings
+import com.onthecrow.projectcologne.core.playback.PlayerAppearanceSettings
+import com.onthecrow.projectcologne.core.playback.ScrubSound
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackDiagnostics
@@ -24,6 +26,8 @@ internal class AudioPlayerViewModel(
     private val playbackController: PlaybackController,
     private val navigator: Navigator,
     private val coverArtSettings: CoverArtSettings,
+    private val appearanceSettings: PlayerAppearanceSettings,
+    private val scrubSound: ScrubSound,
     destination: AudioPlayerDestination,
     diagnostics: PlaybackDiagnostics?,
 ) : BaseViewModel<AudioPlayerEvent, AudioPlayerState, AudioPlayerReducer>(
@@ -47,6 +51,13 @@ internal class AudioPlayerViewModel(
         }
         coverArtSettings.isOnlineLookupEnabled
             .onEach { onEvent(AudioPlayerEvent.OnOnlineCoverLookupChange(it)) }
+            .launchIn(viewModelScope)
+        appearanceSettings.artworkStyle
+            .onEach { style ->
+                onEvent(AudioPlayerEvent.OnArtworkStyleChange(style))
+                // So the first drag sounds at once.
+                if (style.scrubSound != null) scrubSound.prepare(destination.uri, playbackController.state.value.positionMs)
+            }
             .launchIn(viewModelScope)
         // The player finds the cover; the screen themes the record by it.
         playbackController.state
@@ -75,16 +86,52 @@ internal class AudioPlayerViewModel(
                 AudioPlayerEvent.OnSeekBackClick -> seekBy(-SEEK_STEP_MS)
                 AudioPlayerEvent.OnLyricsClick -> state.value.let { navigator.navigate(LyricsDestination(it.uri, it.title, it.artist)) }
                 AudioPlayerEvent.OnSeekForwardClick -> seekBy(SEEK_STEP_MS)
-                is AudioPlayerEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
+                is AudioPlayerEvent.OnSeek -> scratch(event.positionMs, event.byHand)
+                is AudioPlayerEvent.OnSeekFinish -> {
+                    playbackController.seekTo(event.positionMs)
+                    letGo()
+                }
+                is AudioPlayerEvent.OnArtworkStyleSelect -> appearanceSettings.setArtworkStyle(event.style)
                 is AudioPlayerEvent.OnOnlineCoverLookupToggle -> coverArtSettings.setOnlineLookupEnabled(event.enabled)
-                is AudioPlayerEvent.OnSeek,
                 is AudioPlayerEvent.OnPlaybackChange,
                 is AudioPlayerEvent.OnArtworkLoad,
                 is AudioPlayerEvent.OnOnlineCoverLookupChange,
+                is AudioPlayerEvent.OnArtworkStyleChange,
                 is AudioPlayerEvent.OnDebugInfoChange,
                 -> Unit
             }
         }.launchIn(viewModelScope)
+    }
+
+    /** Whether a drag sounds: the hand is on the record, which holds the music still. */
+    private var isScratching = false
+
+    /**
+     * The record turned by hand to [positionMs]. With a style that sounds, the hand takes the record: the
+     * music holds still, and the turning plays it at the hand's pace instead. The slider just seeks.
+     */
+    private fun scratch(positionMs: Long, byHand: Boolean) {
+        if (!byHand) return
+        if (isScratching) {
+            scrubSound.moveTo(positionMs)
+            return
+        }
+        val sound = state.value.artworkStyle.scrubSound ?: return
+        if (playbackController.state.value.media?.uri != state.value.uri) return
+        isScratching = true
+        playbackController.setScrubbing(true)
+        scrubSound.start(sound, positionMs)
+    }
+
+    private fun letGo() {
+        if (!isScratching) return
+        isScratching = false
+        scrubSound.stop()
+        playbackController.setScrubbing(false)
+    }
+
+    override fun onCleared() {
+        letGo()
     }
 
     private fun seekBy(deltaMs: Long) {

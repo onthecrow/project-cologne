@@ -48,7 +48,8 @@ fun PlaybackControlsView(
             contentColor = contentColor,
             onClick = onSeekBackClick,
         )
-        Box(contentAlignment = Alignment.Center) {
+        // As big with the spinner as without: buffering mustn't move anything around.
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(84.dp)) {
             FilledIconButton(onClick = onPlayPauseClick, modifier = Modifier.size(72.dp)) {
                 Icon(
                     painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
