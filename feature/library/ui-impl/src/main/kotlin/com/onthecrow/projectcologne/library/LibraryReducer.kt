@@ -12,6 +12,13 @@ internal class LibraryReducer : Reducer<LibraryState, LibraryEvent> {
             MediaType.Audio -> state.copy(audios = event.items)
         }
         is LibraryEvent.OnNowPlayingChange -> state.copy(nowPlaying = event.nowPlaying)
+        is LibraryEvent.OnNowPlayingWaveformChange -> state.copy(nowPlayingWaveform = event.waveform)
+        is LibraryEvent.OnNowPlayingSeek -> state.copy(nowPlayingSeekMs = event.positionMs)
+        // Shown where it was let go until the player reports from there.
+        is LibraryEvent.OnNowPlayingSeekFinish -> state.copy(
+            nowPlayingSeekMs = null,
+            nowPlaying = state.nowPlaying?.copy(positionMs = event.positionMs),
+        )
         is LibraryEvent.OnFileClick,
         is LibraryEvent.OnFilePick,
         is LibraryEvent.OnNowPlayingClick,

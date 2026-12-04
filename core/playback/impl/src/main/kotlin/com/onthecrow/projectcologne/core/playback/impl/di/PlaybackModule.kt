@@ -16,6 +16,8 @@ import com.onthecrow.projectcologne.core.playback.impl.lyrics.LyricsPreferences
 import com.onthecrow.projectcologne.core.playback.impl.lyrics.TagLyricsSource
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.VideoFrameGrabber
+import com.onthecrow.projectcologne.core.playback.WaveformLoader
+import com.onthecrow.projectcologne.core.playback.impl.waveform.WaveformLoaderImpl
 import com.onthecrow.projectcologne.core.playback.impl.cover.CoverArtLoaderImpl
 import com.onthecrow.projectcologne.core.playback.impl.cover.CoverArtPreferences
 import com.onthecrow.projectcologne.core.playback.impl.cover.MediaTagsReaderImpl
@@ -47,5 +49,6 @@ val playbackModule = module {
     }
     single<PlayerAppearanceSettings> { PlayerAppearancePreferences(androidContext()) }
     single<ScrubSound> { ScrubSoundImpl(androidContext()) }
+    single<WaveformLoader> { WaveformLoaderImpl(androidContext()) }
     single<CoverArtLoader> { CoverArtLoaderImpl(androidContext(), get(), get(), get()) }
 }

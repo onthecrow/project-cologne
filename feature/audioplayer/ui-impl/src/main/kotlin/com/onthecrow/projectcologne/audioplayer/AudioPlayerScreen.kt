@@ -46,7 +46,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
-import com.onthecrow.projectcologne.core.designsystem.component.PlaybackSeekBarView
+import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
+import com.onthecrow.projectcologne.core.designsystem.component.CassetteView
 import com.onthecrow.projectcologne.core.designsystem.component.VinylRecordView
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
@@ -157,6 +158,16 @@ internal fun AudioPlayerScreen(
                         holeColor = MaterialTheme.colorScheme.surface,
                         modifier = artworkModifier,
                     )
+                    ArtworkStyle.Cassette -> CassetteView(
+                        positionMs = state.shownPositionMs,
+                        durationMs = state.durationMs,
+                        isAdvancing = state.isAdvancing,
+                        artwork = state.artwork,
+                        // Written on it as people did: who and what, else the file's name.
+                        title = listOfNotNull(state.artist, state.title).joinToString(" — "),
+                        color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+                        modifier = artworkModifier,
+                    )
                 }
                 Spacer(Modifier.height(32.dp))
                 Text(
@@ -177,13 +188,14 @@ internal fun AudioPlayerScreen(
                     )
                 }
                 Spacer(Modifier.height(24.dp))
-                PlaybackSeekBarView(
+                WaveformSeekBar(
+                    levels = state.waveform?.levels,
                     positionMs = state.shownPositionMs,
                     durationMs = state.durationMs,
                     enabled = state.isSeekable,
                     isAdvancing = state.isAdvancing,
                     onSeek = { onEvent(AudioPlayerEvent.OnSeek(it)) },
-                    onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(state.shownPositionMs)) },
+                    onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(it)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(16.dp))
@@ -246,6 +258,7 @@ private val ArtworkStyle.label: Int
     get() = when (this) {
         ArtworkStyle.Cover -> R.string.audioplayer_style_cover
         ArtworkStyle.Vinyl -> R.string.audioplayer_style_vinyl
+        ArtworkStyle.Cassette -> R.string.audioplayer_style_cassette
     }
 
 @Preview

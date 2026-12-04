@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.audioplayer.lyrics
 import com.onthecrow.projectcologne.core.mvi.Event
 import com.onthecrow.projectcologne.core.playback.LyricsResult
 import com.onthecrow.projectcologne.core.playback.PlaybackState
+import com.onthecrow.projectcologne.core.playback.Waveform
 
 internal sealed interface LyricsEvent : Event {
     // User actions
@@ -32,5 +33,6 @@ internal sealed interface LyricsEvent : Event {
     /** The user's choice among the song's texts, as kept; null when they made none. */
     data class OnChoiceChange(val id: String?) : LyricsEvent
     data class OnOnlineLookupChange(val enabled: Boolean) : LyricsEvent
+    data class OnWaveformLoad(val waveform: Waveform) : LyricsEvent
     data class OnPlaybackChange(val playback: PlaybackState) : LyricsEvent
 }

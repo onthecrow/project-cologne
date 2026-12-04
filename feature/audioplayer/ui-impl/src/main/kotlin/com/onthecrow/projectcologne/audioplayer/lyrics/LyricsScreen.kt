@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
 import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
-import com.onthecrow.projectcologne.core.designsystem.component.PlaybackSeekBarView
+import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.designsystem.util.rememberSmoothPosition
 import com.onthecrow.projectcologne.core.playback.Lyrics
@@ -169,13 +169,14 @@ internal fun LyricsScreen(
                         onRetry = { onEvent(LyricsEvent.OnRetryClick) },
                     )
                 }
-                PlaybackSeekBarView(
+                WaveformSeekBar(
+                    levels = state.waveform?.levels,
                     positionMs = state.shownPositionMs,
                     durationMs = state.durationMs,
                     enabled = state.isSeekable && !state.isOtherPlaying,
                     isAdvancing = state.isAdvancing,
                     onSeek = { onEvent(LyricsEvent.OnSeek(it)) },
-                    onSeekFinish = { onEvent(LyricsEvent.OnSeekFinish(state.shownPositionMs)) },
+                    onSeekFinish = { onEvent(LyricsEvent.OnSeekFinish(it)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PlaybackControlsView(

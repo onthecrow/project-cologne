@@ -8,6 +8,7 @@ import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.LyricsLoader
 import com.onthecrow.projectcologne.core.playback.LyricsSettings
+import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
@@ -22,6 +23,7 @@ internal class LyricsViewModel(
     private val navigator: Navigator,
     private val lyricsLoader: LyricsLoader,
     private val lyricsSettings: LyricsSettings,
+    private val waveformLoader: WaveformLoader,
     destination: LyricsDestination,
 ) : BaseViewModel<LyricsEvent, LyricsState, LyricsReducer>(
     LyricsState(
@@ -42,6 +44,9 @@ internal class LyricsViewModel(
             .onEach { onEvent(LyricsEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
         load()
+        viewModelScope.launch {
+            waveformLoader.load(destination.uri)?.let { onEvent(LyricsEvent.OnWaveformLoad(it)) }
+        }
         lyricsSettings.chosenLyrics(destination.uri)
             .onEach { onEvent(LyricsEvent.OnChoiceChange(it)) }
             .launchIn(viewModelScope)
@@ -89,6 +94,7 @@ internal class LyricsViewModel(
                 is LyricsEvent.OnChoiceChange,
                 is LyricsEvent.OnOnlineLookupChange,
                 is LyricsEvent.OnPlaybackChange,
+                is LyricsEvent.OnWaveformLoad,
                 -> Unit
             }
         }.launchIn(viewModelScope)

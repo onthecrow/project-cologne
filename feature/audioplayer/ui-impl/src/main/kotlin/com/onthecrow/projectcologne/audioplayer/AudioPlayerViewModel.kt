@@ -13,12 +13,14 @@ import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackDiagnostics
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
+import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class AudioPlayerViewModel(
@@ -28,6 +30,7 @@ internal class AudioPlayerViewModel(
     private val coverArtSettings: CoverArtSettings,
     private val appearanceSettings: PlayerAppearanceSettings,
     private val scrubSound: ScrubSound,
+    private val waveformLoader: WaveformLoader,
     destination: AudioPlayerDestination,
     diagnostics: PlaybackDiagnostics?,
 ) : BaseViewModel<AudioPlayerEvent, AudioPlayerState, AudioPlayerReducer>(
@@ -69,6 +72,10 @@ internal class AudioPlayerViewModel(
                 onEvent(AudioPlayerEvent.OnArtworkLoad(artwork.asImageBitmap(), color))
             }
             .launchIn(viewModelScope)
+        // Read from the file the first time, kept after that.
+        viewModelScope.launch {
+            waveformLoader.load(destination.uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(it)) }
+        }
         playbackController.state
             .onEach { onEvent(AudioPlayerEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
@@ -95,6 +102,7 @@ internal class AudioPlayerViewModel(
                 is AudioPlayerEvent.OnOnlineCoverLookupToggle -> coverArtSettings.setOnlineLookupEnabled(event.enabled)
                 is AudioPlayerEvent.OnPlaybackChange,
                 is AudioPlayerEvent.OnArtworkLoad,
+                is AudioPlayerEvent.OnWaveformLoad,
                 is AudioPlayerEvent.OnOnlineCoverLookupChange,
                 is AudioPlayerEvent.OnArtworkStyleChange,
                 is AudioPlayerEvent.OnDebugInfoChange,

@@ -1,6 +1,7 @@
 package com.onthecrow.projectcologne.library
 
 import com.onthecrow.projectcologne.core.mvi.Event
+import com.onthecrow.projectcologne.core.playback.Waveform
 import com.onthecrow.projectcologne.library.domain.model.MediaType
 import com.onthecrow.projectcologne.library.model.LibraryItem
 import com.onthecrow.projectcologne.library.model.NowPlaying
@@ -11,6 +12,12 @@ internal sealed interface LibraryEvent : Event {
     data class OnFileClick(val item: LibraryItem) : LibraryEvent
     data class OnNowPlayingClick(val nowPlaying: NowPlaying) : LibraryEvent
     data class OnNowPlayingToggleClick(val nowPlaying: NowPlaying) : LibraryEvent
+
+    /** The bar's progress is dragged to [positionMs]. */
+    data class OnNowPlayingSeek(val positionMs: Long) : LibraryEvent
+
+    /** Let go at [positionMs]: the audio goes there. */
+    data class OnNowPlayingSeekFinish(val positionMs: Long) : LibraryEvent
 
     /** Also a one-off UI effect: the screen opens the system file picker. */
     data object OnOpenFileClick : LibraryEvent
@@ -26,4 +33,7 @@ internal sealed interface LibraryEvent : Event {
     data class OnPermissionCheck(val granted: Boolean) : LibraryEvent
     data class OnFilesChange(val type: MediaType, val items: List<LibraryItem>) : LibraryEvent
     data class OnNowPlayingChange(val nowPlaying: NowPlaying?) : LibraryEvent
+
+    /** Null while the audio playing has none read yet. */
+    data class OnNowPlayingWaveformChange(val waveform: Waveform?) : LibraryEvent
 }

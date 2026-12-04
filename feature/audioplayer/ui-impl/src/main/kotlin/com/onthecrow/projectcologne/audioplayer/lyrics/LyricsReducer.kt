@@ -16,6 +16,7 @@ internal class LyricsReducer : Reducer<LyricsState, LyricsEvent> {
         is LyricsEvent.OnOnlineLookupChange -> state.copy(isOnlineLookupEnabled = event.enabled)
         is LyricsEvent.OnOnlineLookupToggle -> state.copy(isOnlineLookupEnabled = event.enabled)
         is LyricsEvent.OnPlayPauseClick -> state.copy(isPlaying = event.play)
+        is LyricsEvent.OnWaveformLoad -> state.copy(waveform = event.waveform)
         is LyricsEvent.OnSeek -> state.copy(seekPositionMs = event.positionMs)
         is LyricsEvent.OnSeekFinish -> state.copy(seekPositionMs = null, positionMs = event.positionMs)
         // Shown at once where it was tapped, not a report later.

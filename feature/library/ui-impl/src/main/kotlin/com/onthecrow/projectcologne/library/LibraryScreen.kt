@@ -128,6 +128,10 @@ internal fun LibraryScreen(
                     nowPlaying = nowPlaying,
                     onClick = { onEvent(LibraryEvent.OnNowPlayingClick(it)) },
                     onToggleClick = { onEvent(LibraryEvent.OnNowPlayingToggleClick(it)) },
+                    onSeek = { onEvent(LibraryEvent.OnNowPlayingSeek(it)) },
+                    onSeekFinish = { onEvent(LibraryEvent.OnNowPlayingSeekFinish(it)) },
+                    levels = state.nowPlayingWaveform?.levels,
+                    seekPositionMs = state.nowPlayingSeekMs,
                 )
             }
         },

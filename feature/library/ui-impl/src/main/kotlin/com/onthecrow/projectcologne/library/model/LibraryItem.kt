@@ -17,4 +17,10 @@ internal data class NowPlaying(
     val title: String,
     val artist: String?,
     val isPlaying: Boolean,
+    val positionMs: Long = 0,
+    /** Zero while unknown. */
+    val durationMs: Long = 0,
+    val isSeekable: Boolean = false,
+    /** The position moves on by itself: playing and not stalled. */
+    val isAdvancing: Boolean = false,
 )

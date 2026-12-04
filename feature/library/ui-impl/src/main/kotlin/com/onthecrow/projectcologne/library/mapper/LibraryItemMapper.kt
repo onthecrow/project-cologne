@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.library.mapper
 import com.onthecrow.projectcologne.core.designsystem.util.formatPlaybackTime
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackState
+import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.library.domain.model.MediaFile
 import com.onthecrow.projectcologne.library.model.LibraryItem
 import com.onthecrow.projectcologne.library.model.NowPlaying
@@ -18,7 +19,16 @@ internal fun MediaFile.toItem(): LibraryItem = LibraryItem(
 
 internal fun PlaybackState.toNowPlaying(): NowPlaying? {
     val media = media?.takeIf { it.kind == MediaKind.Audio } ?: return null
-    return NowPlaying(uri = media.uri, title = media.title, artist = media.subtitle, isPlaying = playWhenReady)
+    return NowPlaying(
+        uri = media.uri,
+        title = media.title,
+        artist = media.subtitle,
+        isPlaying = playWhenReady,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        isSeekable = isSeekable,
+        isAdvancing = playWhenReady && status == PlaybackStatus.Ready,
+    )
 }
 
 private fun formatSize(bytes: Long): String {

@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
+import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackController
+import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.library.domain.ObserveMediaFilesUseCase
 import com.onthecrow.projectcologne.library.domain.ResolveMediaFileUseCase
 import com.onthecrow.projectcologne.library.domain.model.MediaType
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -31,6 +34,7 @@ internal class LibraryViewModel(
     private val observeMediaFilesUseCase: ObserveMediaFilesUseCase,
     private val resolveMediaFileUseCase: ResolveMediaFileUseCase,
     private val playbackController: PlaybackController,
+    private val waveformLoader: WaveformLoader,
     private val navigator: Navigator,
 ) : BaseViewModel<LibraryEvent, LibraryState, LibraryReducer>(LibraryState(), reducer) {
 
@@ -50,6 +54,7 @@ internal class LibraryViewModel(
                 )
                 is LibraryEvent.OnNowPlayingToggleClick ->
                     if (event.nowPlaying.isPlaying) playbackController.pause() else playbackController.resume()
+                is LibraryEvent.OnNowPlayingSeekFinish -> playbackController.seekTo(event.positionMs)
                 else -> Unit
             }
         }.launchIn(viewModelScope)
@@ -76,11 +81,24 @@ internal class LibraryViewModel(
                 emit(LibraryEvent.OnFilesChange(type, emptyList()))
             }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeNowPlaying() {
         playbackController.state
             .map { it.toNowPlaying() }
             .distinctUntilChanged()
             .onEach { onEvent(LibraryEvent.OnNowPlayingChange(it)) }
+            .launchIn(viewModelScope)
+        // The waveform of whatever audio plays: none while another one's is read.
+        playbackController.state
+            .map { playback -> playback.media?.takeIf { it.kind == MediaKind.Audio }?.uri }
+            .distinctUntilChanged()
+            .flatMapLatest { uri ->
+                flow {
+                    emit(null)
+                    if (uri != null) waveformLoader.load(uri)?.let { emit(it) }
+                }
+            }
+            .onEach { onEvent(LibraryEvent.OnNowPlayingWaveformChange(it)) }
             .launchIn(viewModelScope)
     }
 

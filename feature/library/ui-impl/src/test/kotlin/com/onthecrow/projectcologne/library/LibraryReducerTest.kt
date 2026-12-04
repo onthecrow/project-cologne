@@ -46,6 +46,18 @@ class LibraryReducerTest {
     }
 
     @Test
+    fun `the bar's progress is dragged, then shown where it was let go`() = runTest {
+        val nowPlaying = NowPlaying(audio.uri, audio.name, audio.artist, isPlaying = true, positionMs = 10_000, durationMs = 200_000)
+        var state = reducer.reduce(LibraryState(nowPlaying = nowPlaying), LibraryEvent.OnNowPlayingSeek(120_000))
+        assertEquals(120_000L, state.nowPlayingSeekMs)
+        assertEquals(10_000L, state.nowPlaying?.positionMs)
+
+        state = reducer.reduce(state, LibraryEvent.OnNowPlayingSeekFinish(150_000))
+        assertNull(state.nowPlayingSeekMs)
+        assertEquals(150_000L, state.nowPlaying?.positionMs)
+    }
+
+    @Test
     fun `a click changes nothing by itself`() = runTest {
         val state = LibraryState(permissionGranted = true, videos = listOf(video))
         assertSame(state, reducer.reduce(state, LibraryEvent.OnFileClick(video)))

@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.audioplayer.lyrics
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.Lyrics
 import com.onthecrow.projectcologne.core.playback.LyricsError
+import com.onthecrow.projectcologne.core.playback.Waveform
 
 internal data class LyricsState(
     val uri: String,
@@ -25,6 +26,8 @@ internal data class LyricsState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isSeekable: Boolean = false,
+    /** How loud the song is through its length, for the progress; null until read. */
+    val waveform: Waveform? = null,
     /** Where the slider's thumb is while it is dragged. */
     val seekPositionMs: Long? = null,
 ) : State {

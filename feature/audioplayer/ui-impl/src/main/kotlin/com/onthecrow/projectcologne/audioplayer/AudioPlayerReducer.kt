@@ -15,6 +15,7 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnArtworkStyleSelect -> state.copy(artworkStyle = event.style)
         is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnWaveformLoad -> state.copy(waveform = event.waveform)
         is AudioPlayerEvent.OnArtworkLoad -> state.copy(artwork = event.artwork, artworkColor = event.color)
         AudioPlayerEvent.OnBackClick,
         AudioPlayerEvent.OnSeekBackClick,

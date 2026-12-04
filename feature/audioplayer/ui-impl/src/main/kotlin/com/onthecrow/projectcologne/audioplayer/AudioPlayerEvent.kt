@@ -6,6 +6,7 @@ import com.onthecrow.projectcologne.core.mvi.Event
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackState
+import com.onthecrow.projectcologne.core.playback.Waveform
 
 internal sealed interface AudioPlayerEvent : Event {
     // User actions
@@ -34,6 +35,8 @@ internal sealed interface AudioPlayerEvent : Event {
     data class OnOnlineCoverLookupChange(val enabled: Boolean) : AudioPlayerEvent
 
     data class OnArtworkLoad(val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent
+
+    data class OnWaveformLoad(val waveform: Waveform) : AudioPlayerEvent
 
     data class OnPlaybackChange(val playback: PlaybackState) : AudioPlayerEvent
 

@@ -21,57 +21,83 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
+import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBarMode
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.library.model.NowPlaying
+import kotlin.math.abs
+import kotlin.math.sin
 import com.onthecrow.projectcologne.core.designsystem.R as DesignR
 
-/** The audio that plays in the background: a tap opens its player. */
+/**
+ * The audio that plays in the background: a tap opens its player. Along its bottom the progress, as the
+ * track's waveform ([levels]), dragged across to seek; [seekPositionMs] is where it is while it is.
+ */
 @Composable
 internal fun NowPlayingBarView(
     nowPlaying: NowPlaying,
     onClick: (NowPlaying) -> Unit,
     onToggleClick: (NowPlaying) -> Unit,
+    onSeek: (Long) -> Unit,
+    onSeekFinish: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    levels: FloatArray? = null,
+    seekPositionMs: Long? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .clickable { onClick(nowPlaying) }
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(bottom = 8.dp),
         ) {
-            Icon(painter = painterResource(DesignR.drawable.ic_music_note), contentDescription = null)
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = nowPlaying.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                nowPlaying.artist?.let { artist ->
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painter = painterResource(DesignR.drawable.ic_music_note), contentDescription = null)
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = nowPlaying.title,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    nowPlaying.artist?.let { artist ->
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconButton(onClick = { onToggleClick(nowPlaying) }) {
+                    Icon(
+                        painter = painterResource(if (nowPlaying.isPlaying) DesignR.drawable.ic_pause else DesignR.drawable.ic_play),
+                        contentDescription = stringResource(
+                            if (nowPlaying.isPlaying) DesignR.string.designsystem_pause else DesignR.string.designsystem_play,
+                        ),
+                    )
                 }
             }
-            IconButton(onClick = { onToggleClick(nowPlaying) }) {
-                Icon(
-                    painter = painterResource(if (nowPlaying.isPlaying) DesignR.drawable.ic_pause else DesignR.drawable.ic_play),
-                    contentDescription = stringResource(
-                        if (nowPlaying.isPlaying) DesignR.string.designsystem_pause else DesignR.string.designsystem_play,
-                    ),
-                )
-            }
+            WaveformSeekBar(
+                levels = levels,
+                positionMs = seekPositionMs ?: nowPlaying.positionMs,
+                durationMs = nowPlaying.durationMs,
+                onSeek = onSeek,
+                onSeekFinish = onSeekFinish,
+                mode = WaveformSeekBarMode.Compact,
+                isAdvancing = nowPlaying.isAdvancing && seekPositionMs == null,
+                enabled = nowPlaying.isSeekable,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }
@@ -81,9 +107,12 @@ internal fun NowPlayingBarView(
 private fun NowPlayingBarViewPreview() {
     CologneTheme {
         NowPlayingBarView(
-            nowPlaying = NowPlaying("uri", "Track 01.flac", "Artist", isPlaying = true),
+            nowPlaying = NowPlaying("uri", "Track 01.flac", "Artist", isPlaying = true, positionMs = 100_000, durationMs = 240_000),
             onClick = {},
             onToggleClick = {},
+            onSeek = {},
+            onSeekFinish = {},
+            levels = FloatArray(600) { 0.3f + 0.7f * abs(sin(it / 9f)) },
         )
     }
 }

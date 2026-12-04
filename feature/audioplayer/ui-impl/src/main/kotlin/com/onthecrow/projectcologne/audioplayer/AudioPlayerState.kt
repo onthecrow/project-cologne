@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
+import com.onthecrow.projectcologne.core.playback.Waveform
 
 internal data class AudioPlayerState(
     val uri: String,
@@ -23,6 +24,8 @@ internal data class AudioPlayerState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isSeekable: Boolean = false,
+    /** How loud the track is through its length, for the progress; null until read. */
+    val waveform: Waveform? = null,
     /** Where the slider's thumb is while it is dragged. */
     val seekPositionMs: Long? = null,
     /** The seek is the record turned by hand, which holds the music; else the slider, the music playing on. */
