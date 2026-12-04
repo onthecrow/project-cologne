@@ -20,5 +20,7 @@ internal data class LibraryState(
     val nowPlayingSeekMs: Long? = null,
 ) : State {
     val selectedItems: List<LibraryItem>?
-        get() = if (selectedTab == MediaType.Video) videos else audios
+        get() = itemsOf(selectedTab)
+
+    fun itemsOf(type: MediaType): List<LibraryItem>? = if (type == MediaType.Video) videos else audios
 }

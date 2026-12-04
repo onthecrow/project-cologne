@@ -15,7 +15,10 @@ import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.core.playback.VideoFrameGrabber
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -32,7 +35,6 @@ internal class VideoPlayerViewModel(
     reducer,
 ) {
 
-    private val media = PlaybackMedia(uri = destination.uri, title = destination.title, kind = MediaKind.Video)
     private var controlsTimeout: Job? = null
 
     /** Whether the player is in scrubbing mode: from the first [VideoPlayerEvent.OnSeek] of a drag to its end. */
@@ -40,8 +42,11 @@ internal class VideoPlayerViewModel(
 
     init {
         bindEventHandlers()
-        // Before the state is observed: until then it describes whatever played before.
-        playbackController.play(media)
+        // Before the state is observed: until then it describes whatever played before. Opened from the
+        // library, its playlist has started already.
+        if (playbackController.state.value.media?.uri != destination.uri) {
+            playbackController.play(PlaybackMedia(uri = destination.uri, title = destination.title, kind = MediaKind.Video))
+        }
         playbackController.state
             .onEach { onEvent(VideoPlayerEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
@@ -49,8 +54,16 @@ internal class VideoPlayerViewModel(
             ?.onEach { onEvent(VideoPlayerEvent.OnDebugInfoChange(it)) }
             ?.launchIn(viewModelScope)
         restartControlsTimeout()
-        loadFilmstrip()
+        // Each video of the playlist as it plays.
+        viewModelScope.launch {
+            playbackController.state
+                .map { playback -> playback.media?.takeIf { it.kind == MediaKind.Video }?.uri }
+                .distinctUntilChanged()
+                .collectLatest { uri -> if (uri != null) loadFilmstrip(uri) }
+        }
     }
+
+    private val isVideoPlaying: Boolean get() = playbackController.state.value.media?.kind == MediaKind.Video
 
     /**
      * Not an event: the player has to let go of a surface before `surfaceDestroyed` returns, and events
@@ -66,8 +79,10 @@ internal class VideoPlayerViewModel(
                 VideoPlayerEvent.OnBackClick -> navigator.navigateBack()
                 is VideoPlayerEvent.OnPlayPauseClick ->
                     if (event.play) playbackController.resume() else playbackController.pause()
-                VideoPlayerEvent.OnSeekBackClick -> seekBy(-SEEK_STEP_MS)
-                VideoPlayerEvent.OnSeekForwardClick -> seekBy(SEEK_STEP_MS)
+                VideoPlayerEvent.OnPreviousClick -> playbackController.skipToPrevious()
+                VideoPlayerEvent.OnNextClick -> playbackController.skipToNext()
+                VideoPlayerEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
+                VideoPlayerEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
                 is VideoPlayerEvent.OnSeek -> {
                     if (!isScrubbing) {
                         isScrubbing = true
@@ -82,7 +97,7 @@ internal class VideoPlayerViewModel(
                 VideoPlayerEvent.OnStop -> {
                     stopScrubbing()
                     // Not a video opened over this screen, which starts before this one stops.
-                    if (playbackController.state.value.media == media) playbackController.pause()
+                    if (isVideoPlaying) playbackController.pause()
                 }
                 VideoPlayerEvent.OnScreenTap,
                 VideoPlayerEvent.OnControlsTimeout,
@@ -105,12 +120,15 @@ internal class VideoPlayerViewModel(
      * Decodes the frames of the seek bar's strip, coarse to fine: the middle first, then the middles of the
      * halves, and so on, so the strip looks whole early and sharpens as it goes.
      */
-    private fun loadFilmstrip() = viewModelScope.launch {
+    private suspend fun loadFilmstrip(uri: String) {
         // After the player has the media: it starts sooner without the competition, and knows the duration.
-        val playback = playbackController.state.first { it.durationMs > 0 || it.status == PlaybackStatus.Error }
-        val frames = frameGrabber.open(media.uri) ?: return@launch
+        val playback = playbackController.state.first {
+            it.media?.uri != uri || it.durationMs > 0 || it.status == PlaybackStatus.Error
+        }
+        if (playback.media?.uri != uri) return
+        val frames = frameGrabber.open(uri) ?: return
         try {
-            val durationMs = playback.durationMs.takeIf { it > 0 } ?: frames.durationMs ?: return@launch
+            val durationMs = playback.durationMs.takeIf { it > 0 } ?: frames.durationMs ?: return
             val aspectRatio = frames.aspectRatio.takeIf { it > 0f } ?: playback.videoSize?.aspectRatio ?: DEFAULT_ASPECT_RATIO
             val count = (durationMs / MIN_FILMSTRIP_SPACING_MS).toInt().coerceIn(1, FILMSTRIP_FRAMES)
             val images = arrayOfNulls<ImageBitmap>(count)
@@ -118,17 +136,11 @@ internal class VideoPlayerViewModel(
                 val timeMs = (index + 0.5) * durationMs / count
                 val bitmap = frames.frameAt(timeMs.toLong(), FILMSTRIP_FRAME_HEIGHT_PX) ?: continue
                 images[index] = bitmap.asImageBitmap()
-                onEvent(VideoPlayerEvent.OnFilmstripChange(Filmstrip(images.toList(), aspectRatio)))
+                onEvent(VideoPlayerEvent.OnFilmstripChange(uri, Filmstrip(images.toList(), aspectRatio)))
             }
         } finally {
             frames.close()
         }
-    }
-
-    private fun seekBy(deltaMs: Long) {
-        val playback = playbackController.state.value
-        val target = playback.positionMs + deltaMs
-        playbackController.seekTo(if (playback.durationMs > 0) target.coerceIn(0, playback.durationMs) else target)
     }
 
     private fun restartControlsTimeout() {
@@ -151,15 +163,14 @@ internal class VideoPlayerViewModel(
 
     override fun onCleared() {
         stopScrubbing()
-        // Unless something else has started playing since.
-        if (playbackController.state.value.media == media) {
+        // Unless audio has started playing since.
+        if (isVideoPlaying) {
             playbackController.setVideoSurface(null)
             playbackController.stop()
         }
     }
 
     companion object {
-        const val SEEK_STEP_MS = 10_000L
         private const val CONTROLS_TIMEOUT_MS = 3_500L
 
         /** Frames of the strip at most: a landscape phone shows about a dozen tiles. */

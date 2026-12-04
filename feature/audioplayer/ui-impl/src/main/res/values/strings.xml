@@ -29,4 +29,5 @@
     <string name="audioplayer_style_cover">Cover</string>
     <string name="audioplayer_style_vinyl">Vinyl record</string>
     <string name="audioplayer_style_cassette">Cassette</string>
+    <string name="audioplayer_style_sleeve">Record sleeve</string>
 </resources>

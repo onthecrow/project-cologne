@@ -5,10 +5,13 @@ import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
+import com.onthecrow.projectcologne.core.playback.Waveform
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AudioPlayerReducerTest {
@@ -23,6 +26,7 @@ class AudioPlayerReducerTest {
         durationMs = 200_000,
         isSeekable = true,
         audioDecoder = "ffmpeg (ape)",
+        isTagsRead = true,
     )
 
     @Test
@@ -46,12 +50,40 @@ class AudioPlayerReducerTest {
     }
 
     @Test
-    fun `another media in the player stops this screen`() = runTest {
+    fun `the next track of the playlist is shown, without the last one's details`() = runTest {
         val shown = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnPlaybackChange(playing))
-        val other = playing.copy(media = media.copy(uri = "content://audio/2", title = "other.mp3"), positionMs = 1)
+            .copy(waveform = Waveform(floatArrayOf(1f)))
+        val next = playing.copy(media = media.copy(uri = "content://audio/2", title = "next.mp3"), positionMs = 1, hasNext = true)
 
-        val state = reducer.reduce(shown, AudioPlayerEvent.OnPlaybackChange(other))
+        val state = reducer.reduce(shown, AudioPlayerEvent.OnPlaybackChange(next))
+        assertEquals("content://audio/2", state.uri)
+        assertEquals("next.mp3", state.title)
+        assertEquals(1, state.positionMs)
+        assertTrue(state.hasNext)
+        assertNull(state.waveform)
+        // The last one's, late: not shown.
+        assertSame(state, reducer.reduce(state, AudioPlayerEvent.OnWaveformLoad(media.uri, Waveform(floatArrayOf(0.5f)))))
+    }
+
+    @Test
+    fun `the way the track changed is kept, and only when it changes`() = runTest {
+        val shown = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnPlaybackChange(playing))
+        val before = playing.copy(media = media.copy(uri = "content://audio/0", title = "before.mp3"))
+
+        val back = reducer.reduce(shown, AudioPlayerEvent.OnPlaybackChange(before, direction = -1))
+        assertEquals(-1, back.trackDirection)
+        // The same track again: not a change.
+        assertEquals(-1, reducer.reduce(back, AudioPlayerEvent.OnPlaybackChange(before, direction = 1)).trackDirection)
+    }
+
+    @Test
+    fun `a video in the player stops this screen`() = runTest {
+        val shown = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnPlaybackChange(playing))
+        val video = playing.copy(media = PlaybackMedia("content://video/1", "film.mkv", MediaKind.Video), positionMs = 1)
+
+        val state = reducer.reduce(shown, AudioPlayerEvent.OnPlaybackChange(video))
         assertFalse(state.isPlaying)
+        assertEquals(media.uri, state.uri)
         assertEquals(5_000, state.positionMs)
     }
 
@@ -60,6 +92,20 @@ class AudioPlayerReducerTest {
         val info = PlaybackDebugInfo(listOf(PlaybackDebugInfo.Section("Audio", listOf(PlaybackDebugInfo.Row("Decoder", "ffmpeg (ape)")))))
         val state = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnDebugInfoChange(info))
         assertEquals(info, state.debugInfo)
+    }
+
+    @Test
+    fun `the file's name isn't shown while the tags are read`() = runTest {
+        val opened = AudioPlayerState(uri = media.uri, title = "01 - track.mp3")
+        val reading = playing.copy(media = media.copy(title = "01 - track.mp3"), isTagsRead = false)
+
+        var state = reducer.reduce(opened, AudioPlayerEvent.OnPlaybackChange(reading))
+        assertFalse(state.isTitleKnown)
+
+        state = reducer.reduce(state, AudioPlayerEvent.OnPlaybackChange(playing))
+        assertTrue(state.isTitleKnown)
+        assertEquals("song.ape", state.title)
+        assertEquals("Artist", state.artist)
     }
 
     @Test

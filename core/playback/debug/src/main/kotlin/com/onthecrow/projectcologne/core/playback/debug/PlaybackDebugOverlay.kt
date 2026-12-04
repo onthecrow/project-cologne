@@ -47,7 +47,7 @@ fun PlaybackDebugOverlay(
     info: PlaybackDebugInfo,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val warnings = info.sections.sumOf { section -> section.rows.count { it.isWarning } }
     Column(modifier = modifier) {
         Text(

@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaController
@@ -27,6 +28,7 @@ import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
+import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.playback.VideoSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,7 +67,8 @@ internal class PlaybackControllerImpl(
         coverArtSettings.isOnlineLookupEnabled
             .onEach { enabled ->
                 val state = _state.value
-                if (enabled && state.artwork == null && detailsJob?.isActive != true) state.media?.let(::loadDetails)
+                // Turned on: the cover online may take the place of the file's own, or of none.
+                if (enabled && detailsJob?.isActive != true) state.media?.takeIf { it.kind == MediaKind.Audio }?.let(::loadDetails)
             }
             .launchIn(applicationScopeProvider.applicationScope + dispatchersProvider.main)
     }
@@ -73,24 +76,110 @@ internal class PlaybackControllerImpl(
     /** The binding that keeps [PlaybackService] alive while audio is the current media. */
     private var serviceBinding: ListenableFuture<MediaController>? = null
 
-    override fun play(media: PlaybackMedia, startPositionMs: Long) {
+    /** What is playing, in the order given; the player's items are these, index for index. */
+    private var playlist: List<PlaybackMedia> = emptyList()
+
+    /** Kept from one playlist to the next, and set on the player with each. */
+    private var isShuffled = false
+    private var repeatMode = RepeatMode.Off
+
+    override fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long) {
+        require(playlist.isNotEmpty()) { "Nothing to play" }
+        val index = startIndex.coerceIn(playlist.indices)
+        val media = playlist[index]
+        this.playlist = playlist
         playerHolder.gate.isOpen = true
-        _state.value = PlaybackState(media = media, status = PlaybackStatus.Buffering, playWhenReady = true)
+        _state.value = PlaybackState(
+            media = media,
+            status = PlaybackStatus.Buffering,
+            playWhenReady = true,
+            isShuffled = isShuffled,
+            repeatMode = repeatMode,
+            isTagsRead = media.kind != MediaKind.Audio,
+        )
         if (media.kind == MediaKind.Audio) bindService() else unbindService()
 
-        val item = MediaItem.Builder()
-            .setUri(media.uri)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(media.title)
-                    .setArtist(media.subtitle)
-                    .build(),
-            )
-            .build()
-        player.setMediaItem(item, startPositionMs)
+        player.shuffleModeEnabled = isShuffled
+        player.repeatMode = repeatMode.toPlayer()
+        player.setMediaItems(playlist.map(::itemOf), index, startPositionMs)
         player.prepare()
         player.playWhenReady = true
         startPositionUpdates()
+        updatePlaylist()
+        detailsJob?.cancel()
+        if (media.kind == MediaKind.Audio) loadDetails(media)
+    }
+
+    private fun itemOf(media: PlaybackMedia): MediaItem = MediaItem.Builder()
+        .setUri(media.uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(media.title)
+                .setArtist(media.subtitle)
+                .build(),
+        )
+        .build()
+
+    override fun skipToNext() {
+        if (_state.value.media != null && player.hasNextMediaItem()) player.seekToNext()
+    }
+
+    override fun skipToPrevious() {
+        if (_state.value.media != null) player.seekToPrevious()
+    }
+
+    override fun setShuffled(shuffled: Boolean) {
+        isShuffled = shuffled
+        if (_state.value.media != null) player.shuffleModeEnabled = shuffled
+        _state.update { it.copy(isShuffled = shuffled) }
+        if (_state.value.media != null) updatePlaylist()
+    }
+
+    override fun setRepeatMode(mode: RepeatMode) {
+        repeatMode = mode
+        if (_state.value.media != null) player.repeatMode = mode.toPlayer()
+        _state.update { it.copy(repeatMode = mode) }
+        if (_state.value.media != null) updatePlaylist()
+    }
+
+    /** Where the playlist stands: the player knows, with its order and its repeat mode. */
+    private fun updatePlaylist() {
+        _state.update {
+            if (it.media == null) {
+                it
+            } else {
+                it.copy(
+                    playlistSize = player.mediaItemCount,
+                    playlistIndex = player.currentMediaItemIndex,
+                    hasNext = player.hasNextMediaItem(),
+                    hasPrevious = player.hasPreviousMediaItem(),
+                )
+            }
+        }
+    }
+
+    /**
+     * The player went on to another track of the playlist, by itself or told to: it is the media now, with
+     * none of the last one's details; its own are read.
+     */
+    private fun onTrackChange() {
+        val media = playlist.getOrNull(player.currentMediaItemIndex) ?: return
+        updatePlaylist()
+        if (_state.value.media?.uri == media.uri) return
+        // A file the device's decoders failed on doesn't keep the next one from them.
+        playerHolder.gate.isOpen = true
+        _state.update {
+            it.copy(
+                media = media,
+                positionMs = 0,
+                durationMs = 0,
+                bufferedPositionMs = 0,
+                errorMessage = null,
+                artwork = null,
+                isTagsRead = media.kind != MediaKind.Audio,
+            )
+        }
+        updatePosition()
         detailsJob?.cancel()
         if (media.kind == MediaKind.Audio) loadDetails(media)
     }
@@ -101,21 +190,27 @@ internal class PlaybackControllerImpl(
      */
     private fun loadDetails(media: PlaybackMedia) {
         detailsJob = applicationScopeProvider.applicationScope.launch(dispatchersProvider.main) {
-            tagsReader.read(media.uri)?.let { tags ->
-                if (_state.value.media?.uri != media.uri) return@launch
+            val tags = tagsReader.read(media.uri)
+            if (_state.value.media?.uri != media.uri) return@launch
+            // Final either way: none to be had is an answer too.
+            if (tags == null) _state.update { it.copy(isTagsRead = true) }
+            tags?.let { tags ->
                 val title = tags.title ?: media.title
                 val artist = tags.artist ?: media.subtitle
-                _state.update { it.copy(media = it.media?.copy(title = title, subtitle = artist)) }
+                _state.update { it.copy(media = it.media?.copy(title = title, subtitle = artist), isTagsRead = true) }
                 // The player fills in from the file what the item leaves null: empty, not null, clears it.
                 updateMetadata { setTitle(title).setArtist(artist).setAlbumTitle(tags.album ?: "") }
             }
-            val artwork = coverArtLoader.load(media.uri, ARTWORK_SIZE_PX) ?: return@launch
-            val jpeg = withContext(dispatchersProvider.default) {
-                ByteArrayOutputStream().also { artwork.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
+            // The file's own cover at once, the one found online in its place when it comes: one cover for
+            // all, the screens and the notification alike.
+            coverArtLoader.load(media.uri, ARTWORK_SIZE_PX).collect { artwork ->
+                val jpeg = withContext(dispatchersProvider.default) {
+                    ByteArrayOutputStream().also { artwork.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
+                }
+                if (_state.value.media?.uri != media.uri) return@collect
+                _state.update { it.copy(artwork = artwork) }
+                updateMetadata { setArtworkData(jpeg, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             }
-            if (_state.value.media?.uri != media.uri) return@launch
-            _state.update { it.copy(artwork = artwork) }
-            updateMetadata { setArtworkData(jpeg, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
         }
     }
 
@@ -159,8 +254,9 @@ internal class PlaybackControllerImpl(
         player.isScrubbingModeEnabled = false
         player.stop()
         player.clearMediaItems()
+        playlist = emptyList()
         unbindService()
-        _state.value = PlaybackState()
+        _state.value = PlaybackState(isShuffled = isShuffled, repeatMode = repeatMode)
     }
 
     override fun setVideoSurface(surface: Surface?) {
@@ -255,6 +351,27 @@ internal class PlaybackControllerImpl(
             }
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Not a track of its own: the playlist set, or a track's details swapped in.
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) onTrackChange()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = updatePlaylist()
+
+        // Also when changed from the notification or a headset.
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            isShuffled = shuffleModeEnabled
+            _state.update { it.copy(isShuffled = shuffleModeEnabled) }
+            updatePlaylist()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            val mode = repeatModeOf(repeatMode)
+            this@PlaybackControllerImpl.repeatMode = mode
+            _state.update { it.copy(repeatMode = mode) }
+            updatePlaylist()
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -295,6 +412,18 @@ internal class PlaybackControllerImpl(
     }
 
     private fun Format.describeCodec(): String? = codecs ?: sampleMimeType
+
+    private fun RepeatMode.toPlayer(): Int = when (this) {
+        RepeatMode.Off -> Player.REPEAT_MODE_OFF
+        RepeatMode.All -> Player.REPEAT_MODE_ALL
+        RepeatMode.One -> Player.REPEAT_MODE_ONE
+    }
+
+    private fun repeatModeOf(mode: Int): RepeatMode = when (mode) {
+        Player.REPEAT_MODE_ALL -> RepeatMode.All
+        Player.REPEAT_MODE_ONE -> RepeatMode.One
+        else -> RepeatMode.Off
+    }
 
     private companion object {
 

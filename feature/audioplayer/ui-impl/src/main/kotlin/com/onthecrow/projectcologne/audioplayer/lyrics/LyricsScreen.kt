@@ -56,7 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
+import com.onthecrow.projectcologne.audioplayer.toButton
 import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
 import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
@@ -82,17 +82,21 @@ internal fun LyricsScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    // Shown once the tags are read, not the file's name first; cut in the middle if long.
+                    // Always two lines tall: nothing moves.
                     Column {
-                        Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        state.artist?.let { artist ->
-                            Text(
-                                artist,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = if (state.isTitleKnown) state.title else "",
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                        )
+                        Text(
+                            text = if (state.isTitleKnown) state.artist.orEmpty() else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                        )
                     }
                 },
                 navigationIcon = {
@@ -181,15 +185,16 @@ internal fun LyricsScreen(
                 )
                 PlaybackControlsView(
                     isPlaying = state.isPlaying,
-                    isBuffering = state.isBuffering && !state.hasFailed,
-                    seekStepSeconds = (AudioPlayerViewModel.SEEK_STEP_MS / 1000).toInt(),
+                    isShuffled = state.isShuffled,
+                    repeatMode = state.repeatMode.toButton(),
+                    hasPrevious = !state.isOtherPlaying,
+                    hasNext = state.hasNext && !state.isOtherPlaying,
                     onPlayPauseClick = { onEvent(LyricsEvent.OnPlayPauseClick(play = !state.isPlaying)) },
-                    onSeekBackClick = { onEvent(LyricsEvent.OnSeekBackClick) },
-                    onSeekForwardClick = { onEvent(LyricsEvent.OnSeekForwardClick) },
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(vertical = 8.dp),
+                    onPreviousClick = { onEvent(LyricsEvent.OnPreviousClick) },
+                    onNextClick = { onEvent(LyricsEvent.OnNextClick) },
+                    onShuffleClick = { onEvent(LyricsEvent.OnShuffleClick) },
+                    onRepeatClick = { onEvent(LyricsEvent.OnRepeatClick) },
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
         }

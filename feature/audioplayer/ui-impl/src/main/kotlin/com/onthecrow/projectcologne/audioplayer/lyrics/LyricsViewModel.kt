@@ -1,7 +1,6 @@
 package com.onthecrow.projectcologne.audioplayer.lyrics
 
 import androidx.lifecycle.viewModelScope
-import com.onthecrow.projectcologne.audioplayer.AudioPlayerViewModel
 import com.onthecrow.projectcologne.audioplayer.LyricsDestination
 import com.onthecrow.projectcologne.audioplayer.LyricsVersionsDestination
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
@@ -11,9 +10,12 @@ import com.onthecrow.projectcologne.core.playback.LyricsSettings
 import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
@@ -43,16 +45,18 @@ internal class LyricsViewModel(
         playbackController.state
             .onEach { onEvent(LyricsEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
-        load()
+        // Each song shown, the one opened and those after it in its playlist: its text, its waveform, and
+        // which of its texts the user chose.
         viewModelScope.launch {
-            waveformLoader.load(destination.uri)?.let { onEvent(LyricsEvent.OnWaveformLoad(it)) }
+            state.map { it.uri }.distinctUntilChanged().collectLatest { uri ->
+                load()
+                launch { waveformLoader.load(uri)?.let { onEvent(LyricsEvent.OnWaveformLoad(uri, it)) } }
+                lyricsSettings.chosenLyrics(uri).collect { onEvent(LyricsEvent.OnChoiceChange(it)) }
+            }
         }
-        lyricsSettings.chosenLyrics(destination.uri)
-            .onEach { onEvent(LyricsEvent.OnChoiceChange(it)) }
-            .launchIn(viewModelScope)
         // Found from the list of versions after it failed here: shown here too.
         lyricsLoader.saved
-            .filter { it == destination.uri && loadJob?.isActive != true && state.value.error != null }
+            .filter { it == state.value.uri && loadJob?.isActive != true && state.value.error != null }
             .onEach { load() }
             .launchIn(viewModelScope)
         lyricsSettings.isOnlineLookupEnabled
@@ -66,6 +70,7 @@ internal class LyricsViewModel(
     }
 
     private fun load() {
+        loadJob?.cancel()
         loadJob = viewModelScope.launch {
             onEvent(LyricsEvent.OnLoadStart)
             onEvent(LyricsEvent.OnLyricsLoad(loadLyrics(state.value.uri, playbackController, lyricsLoader)))
@@ -82,8 +87,10 @@ internal class LyricsViewModel(
                     playbackController.resume()
                 }
                 is LyricsEvent.OnPlayPauseClick -> if (event.play) playbackController.resume() else playbackController.pause()
-                LyricsEvent.OnSeekBackClick -> seekBy(-AudioPlayerViewModel.SEEK_STEP_MS)
-                LyricsEvent.OnSeekForwardClick -> seekBy(AudioPlayerViewModel.SEEK_STEP_MS)
+                LyricsEvent.OnPreviousClick -> playbackController.skipToPrevious()
+                LyricsEvent.OnNextClick -> playbackController.skipToNext()
+                LyricsEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
+                LyricsEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
                 is LyricsEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
                 is LyricsEvent.OnOnlineLookupToggle -> lyricsSettings.setOnlineLookupEnabled(event.enabled)
                 LyricsEvent.OnVersionsClick -> state.value.let { navigator.navigate(LyricsVersionsDestination(it.uri, it.title, it.artist)) }
@@ -98,13 +105,6 @@ internal class LyricsViewModel(
                 -> Unit
             }
         }.launchIn(viewModelScope)
-    }
-
-    private fun seekBy(deltaMs: Long) {
-        val playback = playbackController.state.value
-        if (playback.media?.uri != state.value.uri) return
-        val target = playback.positionMs + deltaMs
-        playbackController.seekTo(if (playback.durationMs > 0) target.coerceIn(0, playback.durationMs) else target)
     }
 
 }

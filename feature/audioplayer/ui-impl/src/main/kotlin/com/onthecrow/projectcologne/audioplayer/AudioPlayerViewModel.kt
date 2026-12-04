@@ -16,7 +16,7 @@ import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -59,25 +59,29 @@ internal class AudioPlayerViewModel(
             .onEach { style ->
                 onEvent(AudioPlayerEvent.OnArtworkStyleChange(style))
                 // So the first drag sounds at once.
-                if (style.scrubSound != null) scrubSound.prepare(destination.uri, playbackController.state.value.positionMs)
+                if (style.scrubSound != null) scrubSound.prepare(state.value.uri, playbackController.state.value.positionMs)
             }
             .launchIn(viewModelScope)
         // The player finds the cover; the screen themes the record by it.
         playbackController.state
-            .map { playback -> playback.artwork?.takeIf { playback.media?.uri == destination.uri } }
+            .map { playback -> playback.media?.uri to playback.artwork }
             .distinctUntilChanged()
-            .filterNotNull()
-            .onEach { artwork ->
+            .onEach { (uri, artwork) ->
+                if (uri == null || artwork == null) return@onEach
                 val color = withContext(Dispatchers.Default) { artwork.seedColor() }
-                onEvent(AudioPlayerEvent.OnArtworkLoad(artwork.asImageBitmap(), color))
+                onEvent(AudioPlayerEvent.OnArtworkLoad(uri, artwork.asImageBitmap(), color))
             }
             .launchIn(viewModelScope)
-        // Read from the file the first time, kept after that.
+        // Each track shown, the one opened and those after it: its waveform, read from the file the first
+        // time and kept after that, and its audio ready to scratch.
         viewModelScope.launch {
-            waveformLoader.load(destination.uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(it)) }
+            state.map { it.uri }.distinctUntilChanged().collectLatest { uri ->
+                if (state.value.artworkStyle.scrubSound != null) scrubSound.prepare(uri, 0)
+                waveformLoader.load(uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(uri, it)) }
+            }
         }
         playbackController.state
-            .onEach { onEvent(AudioPlayerEvent.OnPlaybackChange(it)) }
+            .onEach { onEvent(AudioPlayerEvent.OnPlaybackChange(it, trackDirection())) }
             .launchIn(viewModelScope)
         diagnostics?.debugInfo
             ?.onEach { onEvent(AudioPlayerEvent.OnDebugInfoChange(it)) }
@@ -90,9 +94,17 @@ internal class AudioPlayerViewModel(
                 AudioPlayerEvent.OnBackClick -> navigator.navigateBack()
                 is AudioPlayerEvent.OnPlayPauseClick ->
                     if (event.play) playbackController.resume() else playbackController.pause()
-                AudioPlayerEvent.OnSeekBackClick -> seekBy(-SEEK_STEP_MS)
+                AudioPlayerEvent.OnPreviousClick -> {
+                    skippedBackAt = System.currentTimeMillis()
+                    playbackController.skipToPrevious()
+                }
+                AudioPlayerEvent.OnNextClick -> {
+                    skippedBackAt = 0
+                    playbackController.skipToNext()
+                }
+                AudioPlayerEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
+                AudioPlayerEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
                 AudioPlayerEvent.OnLyricsClick -> state.value.let { navigator.navigate(LyricsDestination(it.uri, it.title, it.artist)) }
-                AudioPlayerEvent.OnSeekForwardClick -> seekBy(SEEK_STEP_MS)
                 is AudioPlayerEvent.OnSeek -> scratch(event.positionMs, event.byHand)
                 is AudioPlayerEvent.OnSeekFinish -> {
                     playbackController.seekTo(event.positionMs)
@@ -110,6 +122,15 @@ internal class AudioPlayerViewModel(
             }
         }.launchIn(viewModelScope)
     }
+
+    /** When "previous" was last tapped. */
+    private var skippedBackAt = 0L
+
+    /**
+     * Which way a change of track goes: back, just after "previous" was tapped; else on, as the next
+     * tapped or the track over. "Previous" late in a track only starts it over, so it counts for a moment.
+     */
+    private fun trackDirection(): Int = if (System.currentTimeMillis() - skippedBackAt < SKIP_BACK_WINDOW_MS) -1 else 1
 
     /** Whether a drag sounds: the hand is on the record, which holds the music still. */
     private var isScratching = false
@@ -142,13 +163,7 @@ internal class AudioPlayerViewModel(
         letGo()
     }
 
-    private fun seekBy(deltaMs: Long) {
-        val playback = playbackController.state.value
-        val target = playback.positionMs + deltaMs
-        playbackController.seekTo(if (playback.durationMs > 0) target.coerceIn(0, playback.durationMs) else target)
-    }
-
-    companion object {
-        const val SEEK_STEP_MS = 10_000L
+    private companion object {
+        const val SKIP_BACK_WINDOW_MS = 1_500L
     }
 }

@@ -5,12 +5,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
+import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.playback.Waveform
 
 internal data class AudioPlayerState(
+    /** The track shown: the one opened, then whichever of its playlist plays. */
     val uri: String,
     val title: String,
     val artist: String? = null,
+    /** [title] and [artist] are final, from the tags: until then the file's name, not shown, so nothing flickers. */
+    val isTitleKnown: Boolean = false,
     /** The cover art embedded in the file; null until loaded or when there is none. */
     val artwork: ImageBitmap? = null,
     /** The colour [artwork] is themed by; null without one. */
@@ -24,6 +28,12 @@ internal data class AudioPlayerState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isSeekable: Boolean = false,
+    val isShuffled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.Off,
+    val hasNext: Boolean = false,
+    val hasPrevious: Boolean = false,
+    /** Which way the last change of track went: 1 on to the next, -1 back to the one before. */
+    val trackDirection: Int = 1,
     /** How loud the track is through its length, for the progress; null until read. */
     val waveform: Waveform? = null,
     /** Where the slider's thumb is while it is dragged. */

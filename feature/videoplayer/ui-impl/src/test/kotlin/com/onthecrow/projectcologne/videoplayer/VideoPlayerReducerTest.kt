@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.videoplayer
 
+import com.onthecrow.projectcologne.core.designsystem.component.Filmstrip
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
@@ -38,6 +39,23 @@ class VideoPlayerReducerTest {
         assertEquals(60_000, state.durationMs)
         assertEquals(2.4f, state.aspectRatio)
         assertEquals("ffmpeg (hevc)", state.videoDecoder)
+    }
+
+    @Test
+    fun `the next video of the playlist is shown, without the last one's strip`() = runTest {
+        val strip = Filmstrip(listOf(null), 2.4f)
+        var state = reducer.reduce(VideoPlayerState(title = "film.mkv"), VideoPlayerEvent.OnPlaybackChange(playing))
+        state = reducer.reduce(state, VideoPlayerEvent.OnFilmstripChange(media.uri, strip))
+        assertEquals(strip, state.filmstrip)
+
+        val next = playing.copy(media = PlaybackMedia("content://video/2", "sequel.mkv", MediaKind.Video), hasPrevious = true)
+        state = reducer.reduce(state, VideoPlayerEvent.OnPlaybackChange(next))
+        assertEquals("sequel.mkv", state.title)
+        assertEquals("content://video/2", state.uri)
+        assertEquals(Filmstrip.Empty, state.filmstrip)
+        assertTrue(state.hasPrevious)
+        // The last one's, late: not shown.
+        assertSame(state, reducer.reduce(state, VideoPlayerEvent.OnFilmstripChange(media.uri, strip)))
     }
 
     @Test

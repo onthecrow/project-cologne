@@ -16,6 +16,13 @@ enum class ArtworkStyle(val scrubSound: ScrubSoundStyle?) {
 
     /** A cassette with the cover on its label and the track written on it; its reels wind as it plays. Silent to touch. */
     Cassette(scrubSound = null),
+
+    /**
+     * The cover as a sleeve with the record out of it and a tonearm moving across it as the track plays;
+     * changing track, the record goes back in and the sleeves fly past. The record is the vinyl one,
+     * turned by hand and sounding so.
+     */
+    Sleeve(scrubSound = ScrubSoundStyle.Vinyl),
 }
 
 /** The settings of how the player looks. */

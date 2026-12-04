@@ -1,13 +1,12 @@
 <resources>
     <string name="designsystem_play">Play</string>
     <string name="designsystem_pause">Pause</string>
-    <plurals name="designsystem_seek_back">
-        <item quantity="one">Back %1$d second</item>
-        <item quantity="other">Back %1$d seconds</item>
-    </plurals>
-    <plurals name="designsystem_seek_forward">
-        <item quantity="one">Forward %1$d second</item>
-        <item quantity="other">Forward %1$d seconds</item>
-    </plurals>
+    <string name="designsystem_previous">Previous</string>
+    <string name="designsystem_next">Next</string>
+    <string name="designsystem_shuffle_off">Shuffle off</string>
+    <string name="designsystem_shuffle_on">Shuffle on</string>
+    <string name="designsystem_repeat_off">Repeat off</string>
+    <string name="designsystem_repeat_all">Repeat all</string>
+    <string name="designsystem_repeat_one">Repeat one</string>
     <string name="designsystem_back">Back</string>
 </resources>

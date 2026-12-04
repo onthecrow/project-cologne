@@ -15,16 +15,19 @@ import com.onthecrow.projectcologne.core.ffmpeg.FfmpegCoverArt
 import com.onthecrow.projectcologne.core.playback.CoverArtLoader
 import com.onthecrow.projectcologne.core.playback.CoverArtSettings
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.io.File
 import java.io.IOException
 
 /**
- * The picture in the file first: FFmpeg reads the tags of every format the app plays, the platform's
- * retriever is there for when FFmpeg isn't in the app. Then the picture next to the file, `cover.jpg`,
- * `folder.jpg` and the like, as rips of whole albums keep it: through the media library's thumbnail,
- * which looks in the file's folder without the app needing access to images. Last, while [settings]
- * allow it, the cover found online by the artist and title in the tags or the file's name.
+ * The track's own cover first, shown at once: the picture in the file (FFmpeg reads the tags of every
+ * format the app plays, the platform's retriever is there for when FFmpeg isn't in the app), else the
+ * picture next to the file, `cover.jpg`, `folder.jpg` and the like, as rips of whole albums keep it,
+ * through the media library's thumbnail, which looks in the file's folder without the app needing access
+ * to images. Then, while [settings] allow it, the cover found online by the artist and title in the tags
+ * or the file's name, in its place: usually sharper than the one in the file. Kept in the cache once found.
  */
 internal class CoverArtLoaderImpl(
     private val context: Context,
@@ -33,13 +36,13 @@ internal class CoverArtLoaderImpl(
     private val tagsReader: MediaTagsReaderImpl,
 ) : CoverArtLoader {
 
-    override suspend fun load(uri: String, maxSizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
+    override fun load(uri: String, maxSizePx: Int): Flow<Bitmap> = flow {
         val parsed = Uri.parse(uri)
-        val bytes = FfmpegCoverArt.read(context, parsed) ?: retrieverPicture(parsed)
-        bytes?.let { decode(it, maxSizePx) }
+        val own = (FfmpegCoverArt.read(context, parsed) ?: retrieverPicture(parsed))?.let { decode(it, maxSizePx) }
             ?: folderPicture(parsed, maxSizePx)
-            ?: onlinePicture(parsed, maxSizePx)
-    }
+        own?.let { emit(it) }
+        onlinePicture(parsed, maxSizePx)?.let { emit(it) }
+    }.flowOn(Dispatchers.IO)
 
     private fun onlinePicture(uri: Uri, maxSizePx: Int): Bitmap? {
         if (!settings.isOnlineLookupEnabled.value) return null

@@ -10,8 +10,24 @@ import kotlinx.coroutines.flow.StateFlow
 interface PlaybackController {
     val state: StateFlow<PlaybackState>
 
-    /** Starts [media] from [startPositionMs], replacing whatever was playing. */
-    fun play(media: PlaybackMedia, startPositionMs: Long = 0)
+    /** Starts [media] from [startPositionMs], replacing whatever was playing: a playlist of one. */
+    fun play(media: PlaybackMedia, startPositionMs: Long = 0) = play(listOf(media), 0, startPositionMs)
+
+    /**
+     * Starts the playlist [playlist] at [startIndex], from [startPositionMs], replacing whatever was playing.
+     * One track follows another through it, in its order or shuffled, and [repeatMode] says what follows
+     * the end. All of one [MediaKind].
+     */
+    fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long = 0)
+
+    /** The next track of the playlist, if there is one. */
+    fun skipToNext()
+
+    /** The track before, early in a track; else back to this one's start. */
+    fun skipToPrevious()
+
+    fun setShuffled(shuffled: Boolean)
+    fun setRepeatMode(mode: RepeatMode)
     fun resume()
     fun pause()
     fun seekTo(positionMs: Long)

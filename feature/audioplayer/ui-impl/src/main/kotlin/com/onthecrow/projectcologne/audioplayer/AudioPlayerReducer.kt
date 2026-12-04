@@ -1,6 +1,7 @@
 package com.onthecrow.projectcologne.audioplayer
 
 import com.onthecrow.projectcologne.core.mvi.Reducer
+import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 
 internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> {
@@ -15,30 +16,54 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnArtworkStyleSelect -> state.copy(artworkStyle = event.style)
         is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
-        is AudioPlayerEvent.OnWaveformLoad -> state.copy(waveform = event.waveform)
-        is AudioPlayerEvent.OnArtworkLoad -> state.copy(artwork = event.artwork, artworkColor = event.color)
+        is AudioPlayerEvent.OnWaveformLoad -> if (event.uri == state.uri) state.copy(waveform = event.waveform) else state
+        is AudioPlayerEvent.OnArtworkLoad ->
+            if (event.uri == state.uri) state.copy(artwork = event.artwork, artworkColor = event.color) else state
         AudioPlayerEvent.OnBackClick,
-        AudioPlayerEvent.OnSeekBackClick,
+        AudioPlayerEvent.OnPreviousClick,
+        AudioPlayerEvent.OnNextClick,
+        AudioPlayerEvent.OnShuffleClick,
+        AudioPlayerEvent.OnRepeatClick,
         AudioPlayerEvent.OnLyricsClick,
-        AudioPlayerEvent.OnSeekForwardClick,
         -> state
     }
 
     private fun reducePlaybackChange(state: AudioPlayerState, event: AudioPlayerEvent.OnPlaybackChange): AudioPlayerState {
         val playback = event.playback
-        // Something else took the player over, or it was stopped: the screen keeps what it showed.
+        // A video took the player over, or it was stopped: the screen keeps what it showed.
         val media = playback.media
-        if (media?.uri != state.uri) return state.copy(isPlaying = false, isBuffering = false)
+        if (media == null || media.kind != MediaKind.Audio) return state.copy(isPlaying = false, isBuffering = false)
+        // The playlist went on to another track: it is shown, with none of the last one's details.
+        val shown = if (media.uri == state.uri) {
+            state
+        } else {
+            state.copy(
+                uri = media.uri,
+                artist = null,
+                artwork = null,
+                artworkColor = null,
+                waveform = null,
+                seekPositionMs = null,
+                isSeekByHand = false,
+                trackDirection = event.direction,
+            )
+        }
         val hasFailed = playback.status == PlaybackStatus.Error
-        return state.copy(
+        return shown.copy(
             // The player renames it by its tags once it has read them.
-            title = media.title,
-            artist = media.subtitle ?: state.artist,
+            // The file's name until the tags are read: kept back.
+            title = if (playback.isTagsRead) media.title else shown.title,
+            artist = if (playback.isTagsRead) media.subtitle ?: shown.artist else shown.artist,
+            isTitleKnown = playback.isTagsRead,
             isPlaying = playback.playWhenReady && !hasFailed && playback.status != PlaybackStatus.Ended,
             isBuffering = playback.status == PlaybackStatus.Buffering,
             positionMs = playback.positionMs,
             durationMs = playback.durationMs,
             isSeekable = playback.isSeekable,
+            isShuffled = playback.isShuffled,
+            repeatMode = playback.repeatMode,
+            hasNext = playback.hasNext,
+            hasPrevious = playback.hasPrevious,
             decoder = playback.audioDecoder,
             hasFailed = hasFailed,
             errorMessage = playback.errorMessage,

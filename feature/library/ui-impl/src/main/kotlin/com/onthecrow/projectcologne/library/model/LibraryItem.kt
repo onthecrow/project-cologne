@@ -17,6 +17,8 @@ internal data class NowPlaying(
     val title: String,
     val artist: String?,
     val isPlaying: Boolean,
+    /** [title] and [artist] are final, from the tags: until then the file's name, not shown. */
+    val isTitleKnown: Boolean = true,
     val positionMs: Long = 0,
     /** Zero while unknown. */
     val durationMs: Long = 0,

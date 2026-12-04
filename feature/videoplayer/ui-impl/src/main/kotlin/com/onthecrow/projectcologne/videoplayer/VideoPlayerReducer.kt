@@ -1,6 +1,8 @@
 package com.onthecrow.projectcologne.videoplayer
 
+import com.onthecrow.projectcologne.core.designsystem.component.Filmstrip
 import com.onthecrow.projectcologne.core.mvi.Reducer
+import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 
 internal class VideoPlayerReducer : Reducer<VideoPlayerState, VideoPlayerEvent> {
@@ -13,11 +15,13 @@ internal class VideoPlayerReducer : Reducer<VideoPlayerState, VideoPlayerEvent> 
         // Not while paused or while the thumb is held: the controls are what the user is looking at.
         VideoPlayerEvent.OnControlsTimeout ->
             if (state.isPlaying && state.seekPositionMs == null && !state.hasFailed) state.copy(controlsVisible = false) else state
-        VideoPlayerEvent.OnSeekBackClick,
-        VideoPlayerEvent.OnSeekForwardClick,
+        VideoPlayerEvent.OnPreviousClick,
+        VideoPlayerEvent.OnNextClick,
+        VideoPlayerEvent.OnShuffleClick,
+        VideoPlayerEvent.OnRepeatClick,
         -> state.copy(controlsVisible = true)
         is VideoPlayerEvent.OnDebugInfoChange -> state.copy(debugInfo = event.info)
-        is VideoPlayerEvent.OnFilmstripChange -> state.copy(filmstrip = event.filmstrip)
+        is VideoPlayerEvent.OnFilmstripChange -> if (event.uri == state.uri) state.copy(filmstrip = event.filmstrip) else state
         VideoPlayerEvent.OnBackClick,
         VideoPlayerEvent.OnStop,
         -> state
@@ -25,16 +29,28 @@ internal class VideoPlayerReducer : Reducer<VideoPlayerState, VideoPlayerEvent> 
 
     private fun reducePlaybackChange(state: VideoPlayerState, event: VideoPlayerEvent.OnPlaybackChange): VideoPlayerState {
         val playback = event.playback
-        // The player was stopped: keep the last picture of the state until the screen closes.
-        if (playback.media == null) return state
+        // The player was stopped, or plays audio now: keep the last picture of the state until the screen closes.
+        val media = playback.media
+        if (media == null || media.kind != MediaKind.Video) return state
+        // The playlist went on to another video: none of the last one's strip.
+        val shown = if (media.uri == state.uri) {
+            state
+        } else {
+            state.copy(uri = media.uri, filmstrip = Filmstrip.Empty, seekPositionMs = null)
+        }
         val hasFailed = playback.status == PlaybackStatus.Error
         val hasEnded = playback.status == PlaybackStatus.Ended
-        return state.copy(
+        return shown.copy(
+            title = media.title,
             isPlaying = playback.playWhenReady && !hasFailed && !hasEnded,
             isBuffering = playback.status == PlaybackStatus.Buffering,
             positionMs = playback.positionMs,
             durationMs = playback.durationMs,
             isSeekable = playback.isSeekable,
+            isShuffled = playback.isShuffled,
+            repeatMode = playback.repeatMode,
+            hasNext = playback.hasNext,
+            hasPrevious = playback.hasPrevious,
             aspectRatio = playback.videoSize?.aspectRatio ?: state.aspectRatio,
             videoDecoder = playback.videoDecoder,
             audioDecoder = playback.audioDecoder,

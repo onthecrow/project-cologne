@@ -62,21 +62,21 @@ internal fun NowPlayingBarView(
                 Icon(painter = painterResource(DesignR.drawable.ic_music_note), contentDescription = null)
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    // Shown once the tags are read, not the file's name first; cut in the middle if
+                    // long. Always two lines tall: nothing moves.
                     Text(
-                        text = nowPlaying.title,
+                        text = if (nowPlaying.isTitleKnown) nowPlaying.title else "",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = TextOverflow.MiddleEllipsis,
                     )
-                    nowPlaying.artist?.let { artist ->
-                        Text(
-                            text = artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = if (nowPlaying.isTitleKnown) nowPlaying.artist.orEmpty() else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
                 }
                 IconButton(onClick = { onToggleClick(nowPlaying) }) {
                     Icon(

@@ -14,9 +14,11 @@ internal sealed interface AudioPlayerEvent : Event {
 
     /** [play] is what the button asks for, the opposite of what the screen showed. */
     data class OnPlayPauseClick(val play: Boolean) : AudioPlayerEvent
-    data object OnSeekBackClick : AudioPlayerEvent
+    data object OnPreviousClick : AudioPlayerEvent
+    data object OnNextClick : AudioPlayerEvent
+    data object OnShuffleClick : AudioPlayerEvent
+    data object OnRepeatClick : AudioPlayerEvent
     data object OnLyricsClick : AudioPlayerEvent
-    data object OnSeekForwardClick : AudioPlayerEvent
 
     data class OnArtworkStyleSelect(val style: ArtworkStyle) : AudioPlayerEvent
 
@@ -34,11 +36,13 @@ internal sealed interface AudioPlayerEvent : Event {
 
     data class OnOnlineCoverLookupChange(val enabled: Boolean) : AudioPlayerEvent
 
-    data class OnArtworkLoad(val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent
+    /** The cover of the track at [uri]: shown if it is still the one shown. */
+    data class OnArtworkLoad(val uri: String, val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent
 
-    data class OnWaveformLoad(val waveform: Waveform) : AudioPlayerEvent
+    data class OnWaveformLoad(val uri: String, val waveform: Waveform) : AudioPlayerEvent
 
-    data class OnPlaybackChange(val playback: PlaybackState) : AudioPlayerEvent
+    /** [direction]: should the track change, which way, as [AudioPlayerState.trackDirection]. */
+    data class OnPlaybackChange(val playback: PlaybackState, val direction: Int = 1) : AudioPlayerEvent
 
     /** Debug builds only. */
     data class OnDebugInfoChange(val info: PlaybackDebugInfo) : AudioPlayerEvent

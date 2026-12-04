@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,15 +30,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.core.designsystem.component.FilmstripSeekBar
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
+import com.onthecrow.projectcologne.core.designsystem.component.RepeatButtonMode
+import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.videoplayer.VideoPlayerEvent
 import com.onthecrow.projectcologne.videoplayer.VideoPlayerState
-import com.onthecrow.projectcologne.videoplayer.VideoPlayerViewModel
 import com.onthecrow.projectcologne.videoplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.R as DesignR
 
 /**
- * The overlay over the picture: title and decoders on top, transport in the middle, the seek bar below.
+ * The overlay over the picture: title and decoders on top, an error in the middle, the transport in a row
+ * above the seek bar below.
  * While the playhead is dragged only the seek bar stays, so the picture of the moment under it shows clear.
  */
 @Composable
@@ -99,15 +102,6 @@ internal fun VideoControlsView(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PlaybackControlsView(
-                isPlaying = state.isPlaying,
-                isBuffering = state.isBuffering && !state.hasFailed,
-                seekStepSeconds = (VideoPlayerViewModel.SEEK_STEP_MS / 1000).toInt(),
-                onPlayPauseClick = { onEvent(VideoPlayerEvent.OnPlayPauseClick(play = !state.isPlaying)) },
-                onSeekBackClick = { onEvent(VideoPlayerEvent.OnSeekBackClick) },
-                onSeekForwardClick = { onEvent(VideoPlayerEvent.OnSeekForwardClick) },
-                contentColor = Color.White,
-            )
             val message = when {
                 state.hasFailed -> listOfNotNull(stringResource(R.string.videoplayer_error), state.errorMessage).joinToString("\n")
                 else -> state.errorMessage
@@ -118,25 +112,51 @@ internal fun VideoControlsView(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 16.dp),
                 )
             }
         }
 
-        FilmstripSeekBar(
-            positionMs = state.shownPositionMs,
-            durationMs = state.durationMs,
-            filmstrip = state.filmstrip,
-            isPlaying = state.isAdvancing,
-            enabled = state.isSeekable,
-            onSeek = { onEvent(VideoPlayerEvent.OnSeek(it)) },
-            onSeekFinish = { onEvent(VideoPlayerEvent.OnSeekFinish(it)) },
-            contentColor = Color.White,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        ) {
+            PlaybackControlsView(
+                isPlaying = state.isPlaying,
+                isShuffled = state.isShuffled,
+                repeatMode = when (state.repeatMode) {
+                    RepeatMode.Off -> RepeatButtonMode.Off
+                    RepeatMode.All -> RepeatButtonMode.All
+                    RepeatMode.One -> RepeatButtonMode.One
+                },
+                hasPrevious = true,
+                hasNext = state.hasNext,
+                onPlayPauseClick = { onEvent(VideoPlayerEvent.OnPlayPauseClick(play = !state.isPlaying)) },
+                onPreviousClick = { onEvent(VideoPlayerEvent.OnPreviousClick) },
+                onNextClick = { onEvent(VideoPlayerEvent.OnNextClick) },
+                onShuffleClick = { onEvent(VideoPlayerEvent.OnShuffleClick) },
+                onRepeatClick = { onEvent(VideoPlayerEvent.OnRepeatClick) },
+                contentColor = Color.White,
+                // Over the picture the theme's faded colour wouldn't show: white, faded.
+                inactiveColor = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .graphicsLayer { alpha = othersAlpha }
+                    .widthIn(max = 480.dp)
+                    .align(Alignment.CenterHorizontally),
+            )
+            FilmstripSeekBar(
+                positionMs = state.shownPositionMs,
+                durationMs = state.durationMs,
+                filmstrip = state.filmstrip,
+                isPlaying = state.isAdvancing,
+                enabled = state.isSeekable,
+                onSeek = { onEvent(VideoPlayerEvent.OnSeek(it)) },
+                onSeekFinish = { onEvent(VideoPlayerEvent.OnSeekFinish(it)) },
+                contentColor = Color.White,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

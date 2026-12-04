@@ -2,9 +2,11 @@ package com.onthecrow.projectcologne.library.mapper
 
 import com.onthecrow.projectcologne.core.designsystem.util.formatPlaybackTime
 import com.onthecrow.projectcologne.core.playback.MediaKind
+import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.library.domain.model.MediaFile
+import com.onthecrow.projectcologne.library.domain.model.MediaType
 import com.onthecrow.projectcologne.library.model.LibraryItem
 import com.onthecrow.projectcologne.library.model.NowPlaying
 import java.util.Locale
@@ -17,6 +19,13 @@ internal fun MediaFile.toItem(): LibraryItem = LibraryItem(
     artist = artist,
 )
 
+internal fun LibraryItem.toMedia(): PlaybackMedia = PlaybackMedia(
+    uri = uri,
+    title = name,
+    kind = if (type == MediaType.Video) MediaKind.Video else MediaKind.Audio,
+    subtitle = artist,
+)
+
 internal fun PlaybackState.toNowPlaying(): NowPlaying? {
     val media = media?.takeIf { it.kind == MediaKind.Audio } ?: return null
     return NowPlaying(
@@ -24,6 +33,7 @@ internal fun PlaybackState.toNowPlaying(): NowPlaying? {
         title = media.title,
         artist = media.subtitle,
         isPlaying = playWhenReady,
+        isTitleKnown = isTagsRead,
         positionMs = positionMs,
         durationMs = durationMs,
         isSeekable = isSeekable,

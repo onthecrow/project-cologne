@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import kotlinx.coroutines.flow.first
@@ -103,6 +104,8 @@ fun VinylRecordView(
     color: Color = MaterialTheme.colorScheme.primary,
     holeColor: Color = MaterialTheme.colorScheme.surface,
     contentDescription: String? = null,
+    /** How high it stands, for its shadow; 0 for none, when what holds it casts one of its own. */
+    elevation: Dp = 16.dp,
 ) {
     val speed = remember { Animatable(0f) }
     val angle = remember { mutableFloatStateOf(0f) }
@@ -220,7 +223,7 @@ fun VinylRecordView(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .shadow(elevation = 16.dp, shape = CircleShape)
+            .then(if (elevation > 0.dp) Modifier.shadow(elevation = elevation, shape = CircleShape) else Modifier)
             .then(if (onHandTurn != null) Modifier.handTurns(hand) else Modifier)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         contentAlignment = Alignment.Center,
@@ -456,7 +459,8 @@ private class VinylShades(color: Color) {
 
     private fun shade(lightness: Float) = Color.hsl(hue, saturation, lightness)
 
-    val rim = shade(0.04f)
+    /** The edge, rounded off: catching a little light, lighter than the face, not a dark outline. */
+    val rim = shade(0.22f)
     val base = shade(0.15f)
     val grooveBed = shade(0.19f)
     val groove = shade(0.08f)

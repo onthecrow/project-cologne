@@ -6,12 +6,14 @@ import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.MediaKind
+import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.library.domain.ObserveMediaFilesUseCase
 import com.onthecrow.projectcologne.library.domain.ResolveMediaFileUseCase
 import com.onthecrow.projectcologne.library.domain.model.MediaType
 import com.onthecrow.projectcologne.library.mapper.toItem
+import com.onthecrow.projectcologne.library.mapper.toMedia
 import com.onthecrow.projectcologne.library.mapper.toNowPlaying
 import com.onthecrow.projectcologne.library.model.LibraryItem
 import com.onthecrow.projectcologne.videoplayer.VideoPlayerDestination
@@ -47,7 +49,8 @@ internal class LibraryViewModel(
     private fun bindEventHandlers() {
         eventFlow.onEach { event ->
             when (event) {
-                is LibraryEvent.OnFileClick -> openItem(event.item)
+                // The playlist is the list it was opened from.
+                is LibraryEvent.OnFileClick -> openItem(event.item, state.value.itemsOf(event.item.type).orEmpty())
                 is LibraryEvent.OnFilePick -> event.uri?.let(::openPickedFile)
                 is LibraryEvent.OnNowPlayingClick -> navigator.navigate(
                     AudioPlayerDestination(event.nowPlaying.uri, event.nowPlaying.title, event.nowPlaying.artist),
@@ -102,7 +105,16 @@ internal class LibraryViewModel(
             .launchIn(viewModelScope)
     }
 
-    private fun openItem(item: LibraryItem) {
+    /**
+     * Plays [item] in the playlist of [playlist] (just it, if it isn't there), and opens its player. The
+     * track playing already is only opened.
+     */
+    private fun openItem(item: LibraryItem, playlist: List<LibraryItem> = emptyList()) {
+        val playback = playbackController.state.value
+        if (playback.media?.uri != item.uri || playback.status == PlaybackStatus.Error) {
+            val items = playlist.takeIf { list -> list.any { it.uri == item.uri } } ?: listOf(item)
+            playbackController.play(items.map { it.toMedia() }, items.indexOfFirst { it.uri == item.uri })
+        }
         navigator.navigate(
             when (item.type) {
                 MediaType.Video -> VideoPlayerDestination(item.uri, item.name)
