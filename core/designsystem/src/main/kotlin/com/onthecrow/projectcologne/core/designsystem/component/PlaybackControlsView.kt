@@ -1,15 +1,12 @@
 package com.onthecrow.projectcologne.core.designsystem.component
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,16 +17,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,9 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.core.designsystem.R
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /** What follows the end of a track, as the repeat button shows it. */
 enum class RepeatButtonMode { Off, All, One }
@@ -172,42 +160,9 @@ private fun ChangingIcon(icon: ControlIcon, size: Dp) {
     }
 }
 
-/**
- * Shrinks while pressed and comes back once let go, but only after shrinking all the way: a tap too short
- * to see still shows.
- */
-@Composable
-private fun Modifier.pressScale(interactions: MutableInteractionSource): Modifier {
-    val scale = remember { Animatable(1f) }
-    var isPressed by remember { mutableStateOf(false) }
-    LaunchedEffect(interactions) {
-        var press: Job? = null
-        interactions.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    isPressed = true
-                    press?.cancel()
-                    press = launch {
-                        scale.animateTo(PRESSED_SCALE, tween(PRESS_MS))
-                        snapshotFlow { isPressed }.first { !it }
-                        scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 600f))
-                    }
-                }
-                is PressInteraction.Release, is PressInteraction.Cancel -> isPressed = false
-            }
-        }
-    }
-    return graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
-    }
-}
-
 private val BUTTON_SIZE = 56.dp
 private val ICON_SIZE = 28.dp
 private val SKIP_ICON_SIZE = 40.dp
-private const val PRESSED_SCALE = 0.82f
-private const val PRESS_MS = 110
 private const val ICON_OUT_MS = 110
 private const val ICON_IN_MS = 220
 

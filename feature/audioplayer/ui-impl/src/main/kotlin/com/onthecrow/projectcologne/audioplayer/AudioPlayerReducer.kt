@@ -25,6 +25,8 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         AudioPlayerEvent.OnShuffleClick,
         AudioPlayerEvent.OnRepeatClick,
         AudioPlayerEvent.OnLyricsClick,
+        AudioPlayerEvent.OnShareClick,
+        AudioPlayerEvent.OnQueueClick,
         -> state
     }
 
@@ -64,7 +66,7 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
             repeatMode = playback.repeatMode,
             hasNext = playback.hasNext,
             hasPrevious = playback.hasPrevious,
-            decoder = playback.audioDecoder,
+            audioFormat = playback.audioFormat,
             hasFailed = hasFailed,
             errorMessage = playback.errorMessage,
         )

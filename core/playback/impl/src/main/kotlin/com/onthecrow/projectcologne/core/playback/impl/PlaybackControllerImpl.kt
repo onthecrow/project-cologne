@@ -3,6 +3,7 @@ package com.onthecrow.projectcologne.core.playback.impl
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import androidx.media3.common.C
@@ -42,7 +43,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import androidx.media3.common.VideoSize as PlayerVideoSize
 
 internal class PlaybackControllerImpl(
@@ -177,6 +181,7 @@ internal class PlaybackControllerImpl(
                 errorMessage = null,
                 artwork = null,
                 isTagsRead = media.kind != MediaKind.Audio,
+                audioFormat = null,
             )
         }
         updatePosition()
@@ -212,6 +217,36 @@ internal class PlaybackControllerImpl(
                 updateMetadata { setArtworkData(jpeg, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             }
         }
+    }
+
+    /**
+     * A stream that doesn't say its bitrate (lossless ones, mostly): the average over the file, its size
+     * over its length, once the length is known.
+     */
+    private fun fillAverageBitrate(media: PlaybackMedia) {
+        applicationScopeProvider.applicationScope.launch(dispatchersProvider.main) {
+            val durationMs = withTimeoutOrNull(BITRATE_WAIT_MS) {
+                _state.first { it.media?.uri != media.uri || it.durationMs > 0 }
+            }?.takeIf { it.media?.uri == media.uri }?.durationMs ?: return@launch
+            val bytes = withContext(dispatchersProvider.io) { fileSize(media.uri) } ?: return@launch
+            val bitrate = (bytes * 8 * 1000 / durationMs).toInt()
+            _state.update { state ->
+                val format = state.audioFormat
+                if (state.media?.uri != media.uri || format == null || format.bitrate != null) state
+                else state.copy(audioFormat = format.copy(bitrate = bitrate))
+            }
+        }
+    }
+
+    private fun fileSize(uri: String): Long? = try {
+        context.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { it.length.takeIf { length -> length > 0 } }
+    } catch (error: IOException) {
+        Log.w(TAG, "No size for $uri", error)
+        null
+    } catch (error: RuntimeException) {
+        // Gone, or no longer allowed.
+        Log.w(TAG, "No size for $uri", error)
+        null
     }
 
     /** Same address, new metadata: the player swaps it in without reloading. */
@@ -340,6 +375,14 @@ internal class PlaybackControllerImpl(
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            // What the audio playing is, for the screens.
+            val audio = tracks.groups
+                .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                ?.let { group -> (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat) }
+            val info = audio?.let(AudioFormats::infoOf)
+            _state.update { it.copy(audioFormat = info) }
+            if (info != null && info.bitrate == null) _state.value.media?.let(::fillAverageBitrate)
+
             // A track with no decoder at all is left out silently by the player: say so.
             val unsupported = tracks.groups
                 .filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }
@@ -429,6 +472,7 @@ internal class PlaybackControllerImpl(
 
         const val TAG = "PlaybackController"
         const val POSITION_UPDATE_INTERVAL_MS = 250L
+        const val BITRATE_WAIT_MS = 10_000L
 
         /** Enough for the record's label on a tablet; the notification scales it down. */
         const val ARTWORK_SIZE_PX = 768

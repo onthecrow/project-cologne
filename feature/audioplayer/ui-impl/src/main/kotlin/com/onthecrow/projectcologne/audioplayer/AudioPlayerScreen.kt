@@ -4,16 +4,19 @@ import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,11 +62,13 @@ import androidx.compose.ui.unit.dp
 import com.onthecrow.projectcologne.audioplayer.ui.R
 import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
 import com.onthecrow.projectcologne.core.designsystem.component.RecordSleeveView
+import com.onthecrow.projectcologne.core.designsystem.component.pressScale
 import com.onthecrow.projectcologne.core.designsystem.component.SleeveTrack
 import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
 import com.onthecrow.projectcologne.core.designsystem.component.CassetteView
 import com.onthecrow.projectcologne.core.designsystem.component.VinylRecordView
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
+import com.onthecrow.projectcologne.core.playback.AudioFormatInfo
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.playback.debug.PlaybackDebugOverlay
 import com.onthecrow.projectcologne.core.designsystem.R as DesignR
@@ -214,6 +219,7 @@ internal fun AudioPlayerScreen(
                     Spacer(Modifier.height(24.dp))
                     WaveformSeekBar(
                         levels = state.waveform?.levels,
+                        trackKey = state.uri,
                         positionMs = state.shownPositionMs,
                         durationMs = state.durationMs,
                         enabled = state.isSeekable,
@@ -236,18 +242,40 @@ internal fun AudioPlayerScreen(
                         onRepeatClick = { onEvent(AudioPlayerEvent.OnRepeatClick) },
                     )
                     Spacer(Modifier.height(16.dp))
-                    val status = when {
+                    val error = when {
                         state.hasFailed -> listOfNotNull(stringResource(R.string.audioplayer_error), state.errorMessage).joinToString("\n")
-                        state.errorMessage != null -> state.errorMessage
-                        state.decoder != null -> stringResource(R.string.audioplayer_decoder, state.decoder)
-                        else -> ""
+                        else -> state.errorMessage
                     }
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.hasFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (error != null) {
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.hasFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            // What the track is, at the bottom on the left: "FLAC · 44.1 kHz · 1024 kbps".
+                            Text(
+                                text = state.audioFormat?.let(::describe).orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PressedIconButton(
+                                icon = DesignR.drawable.ic_share,
+                                description = R.string.audioplayer_share,
+                                onClick = { onEvent(AudioPlayerEvent.OnShareClick) },
+                            )
+                            PressedIconButton(
+                                icon = DesignR.drawable.ic_queue,
+                                description = R.string.audioplayer_queue,
+                                onClick = { onEvent(AudioPlayerEvent.OnQueueClick) },
+                            )
+                        }
+                    }
                 }
                 // Over the artwork: debug builds only.
                 state.debugInfo?.let { info ->
@@ -310,6 +338,26 @@ private const val BACKGROUND_PIXELS = 160
 private val BACKGROUND_BLUR = 10.dp
 private const val BACKGROUND_TINT = 0.9f
 private const val BACKGROUND_FADE_MS = 600
+
+/** An icon button that shrinks when pressed and comes back, as the player's other buttons. */
+@Composable
+private fun PressedIconButton(icon: Int, description: Int, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, interactionSource = interactions, modifier = Modifier.pressScale(interactions)) {
+        Icon(painter = painterResource(icon), contentDescription = stringResource(description))
+    }
+}
+
+/** The codec, the sample rate in kHz and the bitrate in kbps, as many as are known, a dot between. */
+internal fun describe(format: AudioFormatInfo): String = listOfNotNull(
+    format.codec,
+    format.sampleRateHz?.let { hz ->
+        val khz = hz / 1000.0
+        // 44.1, 48, 88.2, 96: a decimal only where there is one.
+        (if (hz % 1000 == 0) "${hz / 1000}" else String.format(Locale.ROOT, "%.1f", khz)) + " kHz"
+    },
+    format.bitrate?.let { bitrate -> "${(bitrate + 500) / 1000} kbps" },
+).joinToString(" · ")
 
 /**
  * The record with the cover on its label, turning as the music plays, and turned by hand: the music goes
@@ -402,7 +450,7 @@ private fun AudioPlayerScreenPreview() {
                 positionMs = 42_000,
                 durationMs = 215_000,
                 isSeekable = true,
-                decoder = "ffmpeg (ape)",
+                audioFormat = AudioFormatInfo("APE", 44_100, 980_000),
             ),
         )
     }

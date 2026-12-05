@@ -1,6 +1,5 @@
 <resources>
     <string name="audioplayer_error">Can\'t play this file</string>
-    <string name="audioplayer_decoder">Decoder: %1$s</string>
     <string name="audioplayer_more">More options</string>
     <string name="audioplayer_online_covers">Find covers online</string>
     <string name="audioplayer_lyrics">Lyrics</string>
@@ -30,4 +29,6 @@
     <string name="audioplayer_style_vinyl">Vinyl record</string>
     <string name="audioplayer_style_cassette">Cassette</string>
     <string name="audioplayer_style_sleeve">Record sleeve</string>
+    <string name="audioplayer_share">Share</string>
+    <string name="audioplayer_queue">Playlist</string>
 </resources>

@@ -175,6 +175,7 @@ internal fun LyricsScreen(
                 }
                 WaveformSeekBar(
                     levels = state.waveform?.levels,
+                    trackKey = state.uri,
                     positionMs = state.shownPositionMs,
                     durationMs = state.durationMs,
                     enabled = state.isSeekable && !state.isOtherPlaying,

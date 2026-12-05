@@ -1,6 +1,16 @@
 package com.onthecrow.projectcologne.core.designsystem.component
 
-import androidx.compose.animation.core.animateFloatAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,7 +61,11 @@ enum class WaveformSeekBarMode {
 /**
  * The track's progress as its waveform: rounded bars, one for each stretch of the track, taller the
  * louder the stretch ([levels], loudness in decibels scaled 0 to 1, evenly through the track; drawn with
- * its contrast drawn out, see [WaveformContrast]), what has played in [playedColor] and the rest faded. Until [levels] are known the bars lie flat, and rise once they are.
+ * its contrast drawn out, see [WaveformContrast]), what has played in [playedColor] and the rest faded.
+ *
+ * The bars start as dots, stay so a moment, then grow evenly to their heights once [levels] are known.
+ * Another track ([trackKey]): they shrink evenly to dots, rest there a moment (longer if the new track's
+ * levels aren't read yet), and grow evenly to the new heights.
  *
  * Dragged across, it seeks: the caller shows the dragged position as [positionMs] through [onSeek] and
  * seeks on [onSeekFinish]. In [WaveformSeekBarMode.Full] a tap seeks too; in [WaveformSeekBarMode.Compact]
@@ -61,6 +75,7 @@ enum class WaveformSeekBarMode {
 @Composable
 fun WaveformSeekBar(
     levels: FloatArray?,
+    trackKey: Any?,
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
@@ -74,7 +89,7 @@ fun WaveformSeekBar(
 ) {
     when (mode) {
         WaveformSeekBarMode.Full -> Column(modifier = modifier) {
-            WaveformBars(levels, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor)
+            WaveformBars(levels, trackKey, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor)
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = formatPlaybackTime(positionMs), style = MaterialTheme.typography.labelMedium)
@@ -86,13 +101,14 @@ fun WaveformSeekBar(
             }
         }
         WaveformSeekBarMode.Compact ->
-            WaveformBars(levels, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor, modifier)
+            WaveformBars(levels, trackKey, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor, modifier)
     }
 }
 
 @Composable
 private fun WaveformBars(
     levels: FloatArray?,
+    trackKey: Any?,
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
@@ -106,8 +122,25 @@ private fun WaveformBars(
 ) {
     val look = if (mode == WaveformSeekBarMode.Full) FullLook else CompactLook
     val smoothPosition = rememberSmoothPosition(positionMs, isAdvancing)
-    // The bars rise from flat once the levels are known.
-    val rise by animateFloatAsState(if (levels != null) 1f else 0f, tween(RISE_MS), label = "rise")
+    // The levels drawn, and how far the bars are grown to them: 0, dots.
+    var shown by remember { mutableStateOf<FloatArray?>(null) }
+    var growth by remember { mutableFloatStateOf(0f) }
+    val latestLevels by rememberUpdatedState(levels)
+    LaunchedEffect(trackKey) {
+        val newLevels = snapshotFlow { latestLevels }.filterNotNull()
+        // Another track's bars down to dots, evenly, as far as they were up.
+        if (shown != null && growth > 0f) {
+            Animatable(growth).animateTo(0f, tween((SHRINK_MS * growth).toInt(), easing = LinearEasing)) { growth = value }
+        }
+        growth = 0f
+        // Dots a moment, and until the levels are read.
+        delay(DOTS_MS)
+        shown = newLevels.first()
+        Animatable(0f).animateTo(1f, tween(GROW_MS, easing = LinearEasing)) { growth = value }
+        // Read again later for the same track: swapped in as they are.
+        newLevels.collect { shown = it }
+    }
+    val rise = growth
     val duration by rememberUpdatedState(durationMs)
     val seek by rememberUpdatedState(onSeek)
     val seekFinish by rememberUpdatedState(onSeekFinish)
@@ -177,7 +210,7 @@ private fun WaveformBars(
                 val count = ((size.width + gap) / (barWidth + gap)).toInt().coerceAtLeast(1)
                 // What is left over, shared out on both sides.
                 val start = (size.width - (count * barWidth + (count - 1) * gap)) / 2
-                val heights = levels?.let { WaveformContrast.bars(it, count) }
+                val heights = shown?.let { WaveformContrast.bars(it, count) }
                 for (bar in 0 until count) {
                     val level = heights?.get(bar) ?: 0f
                     val height = barWidth + (maxHeight - barWidth) * level * rise
@@ -212,7 +245,10 @@ private val FullLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3.dp
 /** Standing on the bottom edge, with room above them to put a finger on. */
 private val CompactLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 19.3.dp, touchHeight = 32.dp)
 
-private const val RISE_MS = 400
+/** All even: down to dots, dots a while, up again. */
+private const val SHRINK_MS = 250
+private const val DOTS_MS = 250L
+private const val GROW_MS = 300
 
 @Preview(showBackground = true)
 @Composable
@@ -220,10 +256,11 @@ private fun WaveformSeekBarPreview() {
     val levels = FloatArray(600) { (0.35f + 0.45f * abs(sin(it * PI.toFloat() / 37f)) + 0.2f * abs(sin(it * 0.7f))).coerceAtMost(1f) }
     CologneTheme {
         Column(modifier = Modifier.padding(16.dp)) {
-            WaveformSeekBar(levels = levels, positionMs = 152_000, durationMs = 289_000, onSeek = {}, onSeekFinish = {})
+            WaveformSeekBar(levels = levels, trackKey = 1, positionMs = 152_000, durationMs = 289_000, onSeek = {}, onSeekFinish = {})
             Spacer(Modifier.height(32.dp))
             WaveformSeekBar(
                 levels = levels,
+                trackKey = 1,
                 positionMs = 200_000,
                 durationMs = 289_000,
                 onSeek = {},

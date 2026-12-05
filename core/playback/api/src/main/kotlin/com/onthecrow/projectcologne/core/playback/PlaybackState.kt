@@ -4,6 +4,12 @@ import android.graphics.Bitmap
 
 enum class PlaybackStatus { Idle, Buffering, Ready, Ended, Error }
 
+/**
+ * What the audio playing is, for people: [codec] as it is known ("MP3", "FLAC", "ALAC"), its sample rate
+ * and its bitrate, the average over the file when the stream doesn't say. Null for what isn't known.
+ */
+data class AudioFormatInfo(val codec: String, val sampleRateHz: Int? = null, val bitrate: Int? = null)
+
 /** What follows the end of a track: the end of the playlist, its start again, or the same track. */
 enum class RepeatMode {
     Off, All, One;
@@ -31,6 +37,8 @@ data class PlaybackState(
     /** Names of the decoders in use, e.g. `c2.android.avc.decoder` or `ffmpeg (hevc)`; null when the track has none. */
     val videoDecoder: String? = null,
     val audioDecoder: String? = null,
+    /** The audio track's format, once the player has it. */
+    val audioFormat: AudioFormatInfo? = null,
     val errorMessage: String? = null,
     /**
      * The cover of the audio playing: from the file, its folder or online. Null until found, or when there

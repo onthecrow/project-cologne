@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
+import com.onthecrow.projectcologne.core.playback.AudioFormatInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.playback.Waveform
@@ -40,7 +41,8 @@ internal data class AudioPlayerState(
     val seekPositionMs: Long? = null,
     /** The seek is the record turned by hand, which holds the music; else the slider, the music playing on. */
     val isSeekByHand: Boolean = false,
-    val decoder: String? = null,
+    /** What the track is: codec, sample rate, bitrate; null until the player knows. */
+    val audioFormat: AudioFormatInfo? = null,
     val hasFailed: Boolean = false,
     val errorMessage: String? = null,
     /** The player's internals; debug builds only. */

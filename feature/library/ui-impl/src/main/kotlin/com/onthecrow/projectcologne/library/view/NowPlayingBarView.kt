@@ -89,6 +89,7 @@ internal fun NowPlayingBarView(
             }
             WaveformSeekBar(
                 levels = levels,
+                trackKey = nowPlaying.uri,
                 positionMs = seekPositionMs ?: nowPlaying.positionMs,
                 durationMs = nowPlaying.durationMs,
                 onSeek = onSeek,

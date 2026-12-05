@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import com.onthecrow.projectcologne.core.playback.AudioFormatInfo
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
@@ -25,7 +26,7 @@ class AudioPlayerReducerTest {
         positionMs = 5_000,
         durationMs = 200_000,
         isSeekable = true,
-        audioDecoder = "ffmpeg (ape)",
+        audioFormat = AudioFormatInfo("APE", 44_100, 980_000),
         isTagsRead = true,
     )
 
@@ -36,7 +37,7 @@ class AudioPlayerReducerTest {
         assertFalse(state.isBuffering)
         assertEquals(5_000, state.positionMs)
         assertEquals(200_000, state.durationMs)
-        assertEquals("ffmpeg (ape)", state.decoder)
+        assertEquals(AudioFormatInfo("APE", 44_100, 980_000), state.audioFormat)
     }
 
     @Test

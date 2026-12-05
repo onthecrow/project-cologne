@@ -105,6 +105,8 @@ internal class AudioPlayerViewModel(
                 AudioPlayerEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
                 AudioPlayerEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
                 AudioPlayerEvent.OnLyricsClick -> state.value.let { navigator.navigate(LyricsDestination(it.uri, it.title, it.artist)) }
+                // Not yet: the buttons are there, what they do comes later.
+                AudioPlayerEvent.OnShareClick, AudioPlayerEvent.OnQueueClick -> Unit
                 is AudioPlayerEvent.OnSeek -> scratch(event.positionMs, event.byHand)
                 is AudioPlayerEvent.OnSeekFinish -> {
                     playbackController.seekTo(event.positionMs)

@@ -20,6 +20,12 @@ internal sealed interface AudioPlayerEvent : Event {
     data object OnRepeatClick : AudioPlayerEvent
     data object OnLyricsClick : AudioPlayerEvent
 
+    /** Nothing yet. */
+    data object OnShareClick : AudioPlayerEvent
+
+    /** The playlist playing; nothing yet. */
+    data object OnQueueClick : AudioPlayerEvent
+
     data class OnArtworkStyleSelect(val style: ArtworkStyle) : AudioPlayerEvent
 
     data class OnOnlineCoverLookupToggle(val enabled: Boolean) : AudioPlayerEvent
