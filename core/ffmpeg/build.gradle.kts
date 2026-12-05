@@ -14,6 +14,11 @@ android {
     namespace = "com.onthecrow.projectcologne.core.ffmpeg"
     ndkVersion = libs.versions.android.ndk.get()
 
+    defaultConfig {
+        // The JNI names R8 must leave alone, for any app minifying this module.
+        consumerProguardFiles("consumer-rules.pro")
+    }
+
     if (ffmpegAbis.isNotEmpty()) {
         defaultConfig {
             ndk {

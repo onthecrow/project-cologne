@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.audioplayer.lyrics
 
+import kotlinx.coroutines.delay
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -76,10 +77,11 @@ internal fun LyricsContent(
     othersAlpha: () -> Float = { 1f },
 ) {
     val others = Modifier.graphicsLayer { alpha = othersAlpha() }
-    // Another song's lyrics fade in as the last one's fade out.
+    // What is shown fades into what comes next: another song's lyrics into its loading, the loading into
+    // its lyrics (or why there are none), another text picked into it. Only the playing goes on in place.
     AnimatedContent(
         targetState = state,
-        contentKey = { it.uri },
+        contentKey = { it.shownContent() },
         transitionSpec = { fadeIn(tween(SONG_FADE_MS)).togetherWith(fadeOut(tween(SONG_FADE_MS))) },
         label = "song",
         modifier = modifier,
@@ -104,7 +106,9 @@ internal fun LyricsContent(
                             lineModifier = lineModifier,
                         )
                     }
-                    shown.isLoading -> CircularProgressIndicator(modifier = others)
+                    // Read from the file or what was kept, the text is there before a spinner would be
+                    // seen: only a slow look online shows one.
+                    shown.isLoading -> DelayedProgress(others)
                     shown.error != null -> LyricsErrorView(shown.error, onRetry = { onEvent(LyricsEvent.OnRetryClick) }, modifier = others)
                     else -> Text(
                         text = stringResource(
@@ -131,6 +135,25 @@ internal fun LyricsContent(
             }
         }
     }
+}
+
+/** A spinner that comes only once the wait is long enough to notice; nothing before. */
+@Composable
+private fun DelayedProgress(modifier: Modifier) {
+    var isShown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PROGRESS_DELAY_MS)
+        isShown = true
+    }
+    if (isShown) CircularProgressIndicator(modifier = modifier)
+}
+
+/** What [LyricsContent] shows, told apart: a change of it fades, the song playing on doesn't. */
+private fun LyricsState.shownContent(): Any = when {
+    lyrics != null -> "lyrics:$uri:${lyrics?.id}"
+    isLoading -> "loading:$uri"
+    error != null -> "error:$uri:$error"
+    else -> "none:$uri"
 }
 
 /**
@@ -400,6 +423,9 @@ private const val USER_SCROLL_HOLD_MS = 3_000L
 
 /** Another song's lyrics fading in over the last one's. */
 private const val SONG_FADE_MS = 300
+
+/** A load shorter than this shows no spinner: a text read on the device is there sooner. */
+private const val PROGRESS_DELAY_MS = 400L
 private const val LINE_FADE_MS = 250
 
 /** How long the last word of a line fills when nothing says where the line ends. */

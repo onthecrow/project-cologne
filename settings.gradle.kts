@@ -35,6 +35,7 @@ dependencyResolutionManagement {
 }
 
 include(":app")
+include(":baselineprofile")
 include(":core:coroutines")
 include(":core:mvi")
 include(":core:navigation:api")

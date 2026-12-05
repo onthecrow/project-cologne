@@ -109,7 +109,7 @@ internal fun AudioPlayerScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     navigationIcon = {
                         IconButton(onClick = { onEvent(AudioPlayerEvent.OnBackClick) }) {
                             Icon(

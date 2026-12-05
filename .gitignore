@@ -10,3 +10,6 @@ build/
 .cxx
 local.properties
 /inspiration/
+/signing/
+# Signed builds made from Android Studio's wizard (Build > Generate Signed App Bundle / APK).
+/app/release/

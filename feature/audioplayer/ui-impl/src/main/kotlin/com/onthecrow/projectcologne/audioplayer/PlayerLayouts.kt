@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
@@ -562,6 +563,7 @@ private fun MorphedLyric(
         // A line with no place among the lyrics (a break they don't show) just fades.
         modifier = Modifier
             .alpha(if (target == null) 1 - fraction else 1f)
+            .testTag(LYRIC_LINE_TAG)
             .clickable(
                 enabled = current != null && fraction == 0f,
                 interactionSource = remember { MutableInteractionSource() },
@@ -681,6 +683,9 @@ private val MINI_BAR_BOTTOM_GAP = 16.dp
 private const val FOOT_FADE_SHARE = 0.3f
 
 private const val LYRIC_MS = 300
+
+/** The line over the title, by which the baseline profile generator opens the lyrics. */
+private const val LYRIC_LINE_TAG = "lyric_line"
 
 /** Another track's title fading in over the last one's, in the lyrics. */
 private const val TRACK_FADE_MS = 300
