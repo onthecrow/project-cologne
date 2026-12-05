@@ -1,6 +1,26 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import android.graphics.Bitmap
+import com.onthecrow.projectcologne.core.designsystem.util.rememberSmoothPosition
+import com.onthecrow.projectcologne.audioplayer.lyrics.FillingText
+import com.onthecrow.projectcologne.core.playback.Lyrics
+import com.onthecrow.projectcologne.audioplayer.lyrics.currentLyric
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -143,80 +163,105 @@ internal fun AudioPlayerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
                 ) {
-                    val artworkModifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 360.dp)
-                    // A new style needs a view here.
-                    when (state.artworkStyle) {
-                        ArtworkStyle.Cover -> CoverArtView(artwork = state.artwork, modifier = artworkModifier)
-                        ArtworkStyle.Vinyl -> HandTurnedRecord(state, onEvent, artworkModifier)
-                        ArtworkStyle.Cassette -> CassetteView(
-                            positionMs = state.shownPositionMs,
-                            durationMs = state.durationMs,
-                            isAdvancing = state.isAdvancing,
-                            artwork = state.artwork,
-                            // Written on it as people did: who and what, else the file's name.
-                            title = listOfNotNull(state.artist, state.title).joinToString(" — "),
-                            color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
-                            modifier = artworkModifier,
-                        )
-                        ArtworkStyle.Sleeve -> {
-                            val color = state.artworkColor ?: MaterialTheme.colorScheme.primary
-                            RecordSleeveView(
-                                track = remember(state.uri, state.artwork, color) { SleeveTrack(state.uri, state.artwork, color) },
+                    val artworkModifier = Modifier.widthIn(max = 360.dp)
+                    // The artwork in the middle of the room the rest leaves.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        // A new style needs a view here.
+                        when (state.artworkStyle) {
+                            ArtworkStyle.Cover -> CoverArtView(artwork = state.artwork, modifier = artworkModifier)
+                            ArtworkStyle.Vinyl -> HandTurnedRecord(state, onEvent, artworkModifier)
+                            ArtworkStyle.Cassette -> CassetteView(
                                 positionMs = state.shownPositionMs,
                                 durationMs = state.durationMs,
                                 isAdvancing = state.isAdvancing,
-                                direction = state.trackDirection,
-                                // Paused, the record goes back into its sleeve.
-                                isRecordOut = state.isPlaying && !state.hasFailed,
-                                record = { track, isLive, modifier ->
-                                    if (isLive) {
-                                        HandTurnedRecord(state, onEvent, modifier, artwork = track.artwork, color = track.color, elevation = 0.dp)
-                                    } else {
-                                        // In a sleeve flying away: still.
-                                        VinylRecordView(
-                                            isSpinning = false,
-                                            artwork = track.artwork,
-                                            seed = track.key.hashCode(),
-                                            color = track.color,
-                                            holeColor = MaterialTheme.colorScheme.surface,
-                                            elevation = 0.dp,
-                                            modifier = modifier,
-                                        )
-                                    }
-                                },
-                                // Wider than the others: the record sticks out of the sleeve.
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .widthIn(max = 480.dp),
+                                artwork = state.artwork,
+                                // Written on it as people did: who and what, else the file's name.
+                                title = listOfNotNull(state.artist, state.title).joinToString(" — "),
+                                color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+                                modifier = artworkModifier,
                             )
+                            ArtworkStyle.Sleeve -> {
+                                val color = state.artworkColor ?: MaterialTheme.colorScheme.primary
+                                RecordSleeveView(
+                                    track = remember(state.uri, state.artwork, color) { SleeveTrack(state.uri, state.artwork, color) },
+                                    positionMs = state.shownPositionMs,
+                                    durationMs = state.durationMs,
+                                    isAdvancing = state.isAdvancing,
+                                    direction = state.trackDirection,
+                                    // Paused, the record goes back into its sleeve.
+                                    isRecordOut = state.isPlaying && !state.hasFailed,
+                                    record = { track, isLive, modifier ->
+                                        if (isLive) {
+                                            HandTurnedRecord(state, onEvent, modifier, artwork = track.artwork, color = track.color, elevation = 0.dp)
+                                        } else {
+                                            // In a sleeve flying away: still.
+                                            VinylRecordView(
+                                                isSpinning = false,
+                                                artwork = track.artwork,
+                                                seed = track.key.hashCode(),
+                                                color = track.color,
+                                                holeColor = MaterialTheme.colorScheme.surface,
+                                                elevation = 0.dp,
+                                                modifier = modifier,
+                                            )
+                                        }
+                                    },
+                                    // Wider than the others: the record sticks out of the sleeve.
+                                    modifier = Modifier.widthIn(max = 480.dp),
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(32.dp))
+                    CurrentLyricView(
+                        lyrics = state.lyrics,
+                        positionMs = state.shownPositionMs,
+                        isAdvancing = state.isAdvancing,
+                        onClick = { onEvent(AudioPlayerEvent.OnLyricsClick) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    // Every block under the artwork as tall whatever it holds, so the artwork, centred in
+                    // what is left, never moves: the lyric line, the title, the seek bar, the controls, the
+                    // bottom row.
                     // Shown once the tags are read, not the file's name first; one line each, cut in the
-                    // middle if long, so the start and the end both show. Always two lines tall: nothing moves.
-                    Text(
-                        text = if (state.isTitleKnown) state.title else "",
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                    )
-                    Text(
-                        text = if (state.isTitleKnown) state.artist.orEmpty() else "",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Spacer(Modifier.height(24.dp))
+                    // middle if long, so the start and the end both show. Two lines tall, artist or not.
+                    val density = LocalDensity.current
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(
+                                with(density) {
+                                    MaterialTheme.typography.titleLarge.lineHeight.toDp() + MaterialTheme.typography.bodyLarge.lineHeight.toDp()
+                                } + 4.dp,
+                            ),
+                    ) {
+                        Text(
+                            text = if (state.isTitleKnown) state.title else "",
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                        )
+                        Text(
+                            text = if (state.isTitleKnown) state.artist.orEmpty() else "",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
                     WaveformSeekBar(
                         levels = state.waveform?.levels,
                         trackKey = state.uri,
@@ -228,7 +273,6 @@ internal fun AudioPlayerScreen(
                         onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(it)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(16.dp))
                     PlaybackControlsView(
                         isPlaying = state.isPlaying,
                         isShuffled = state.isShuffled,
@@ -240,41 +284,39 @@ internal fun AudioPlayerScreen(
                         onNextClick = { onEvent(AudioPlayerEvent.OnNextClick) },
                         onShuffleClick = { onEvent(AudioPlayerEvent.OnShuffleClick) },
                         onRepeatClick = { onEvent(AudioPlayerEvent.OnRepeatClick) },
+                        modifier = Modifier.height(CONTROLS_HEIGHT),
                     )
                     Spacer(Modifier.height(16.dp))
                     val error = when {
                         state.hasFailed -> listOfNotNull(stringResource(R.string.audioplayer_error), state.errorMessage).joinToString("\n")
                         else -> state.errorMessage
                     }
-                    if (error != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(BOTTOM_ROW_HEIGHT),
+                    ) {
+                        // What the track is, at the bottom on the left: "FLAC · 44.1 kHz · 1024 kbps"; what
+                        // went wrong in its place, one line, when something did.
                         Text(
-                            text = error,
+                            text = error?.replace('\n', ' ') ?: state.audioFormat?.let(::describe).orEmpty(),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (state.hasFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            // What the track is, at the bottom on the left: "FLAC · 44.1 kHz · 1024 kbps".
-                            Text(
-                                text = state.audioFormat?.let(::describe).orEmpty(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            PressedIconButton(
-                                icon = DesignR.drawable.ic_share,
-                                description = R.string.audioplayer_share,
-                                onClick = { onEvent(AudioPlayerEvent.OnShareClick) },
-                            )
-                            PressedIconButton(
-                                icon = DesignR.drawable.ic_queue,
-                                description = R.string.audioplayer_queue,
-                                onClick = { onEvent(AudioPlayerEvent.OnQueueClick) },
-                            )
-                        }
+                        PressedIconButton(
+                            icon = DesignR.drawable.ic_share,
+                            description = R.string.audioplayer_share,
+                            onClick = { onEvent(AudioPlayerEvent.OnShareClick) },
+                        )
+                        PressedIconButton(
+                            icon = DesignR.drawable.ic_queue,
+                            description = R.string.audioplayer_queue,
+                            onClick = { onEvent(AudioPlayerEvent.OnQueueClick) },
+                        )
                     }
                 }
                 // Over the artwork: debug builds only.
@@ -338,6 +380,85 @@ private const val BACKGROUND_PIXELS = 160
 private val BACKGROUND_BLUR = 10.dp
 private const val BACKGROUND_TINT = 0.9f
 private const val BACKGROUND_FADE_MS = 600
+
+/**
+ * The line of the song being sung, one at a time over the title: the next rises from below as the last
+ * goes up and out. Before the singing the first line, after it the last; "♪" in a break. With timed words
+ * it fills in word by word as they are sung, as on the lyrics screen. Only for a timed text; a tap opens
+ * the lyrics.
+ */
+@Composable
+private fun CurrentLyricView(lyrics: Lyrics?, positionMs: Long, isAdvancing: Boolean, onClick: () -> Unit) {
+    // Smooth between the player's reports, for the words to fill evenly and the lines to change on time.
+    val position = rememberSmoothPosition(positionMs, isAdvancing)
+    val latestLyrics by rememberUpdatedState(lyrics)
+    // The line as the music has got, a little ahead: the next one is in its place as it is sung, not
+    // after. Read every frame, but only a new line changes anything.
+    val current by remember { derivedStateOf { currentLyric(latestLyrics, position.value.toLong() + LYRIC_LEAD_MS) } }
+    // Always two lines tall, empty without a timed text: nothing under it moves as one comes or goes.
+    AnimatedContent(
+        targetState = current,
+        transitionSpec = {
+            (slideInVertically(tween(LYRIC_MS)) { it } + fadeIn(tween(LYRIC_MS)))
+                .togetherWith(slideOutVertically(tween(LYRIC_MS)) { -it } + fadeOut(tween(LYRIC_MS)))
+                // Not cut at its edges: the line going out fades as it rises past them.
+                .using(SizeTransform(clip = false))
+        },
+        contentKey = { it?.key },
+        label = "lyric",
+        modifier = Modifier
+            .fillMaxWidth()
+            // Two lines tall whatever the line: the title under it stays put.
+            .height(with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } * 2)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) { line ->
+        val words = line?.words
+        if (line != null && words != null) {
+            FillingText(
+                text = line.text,
+                words = words,
+                endMs = line.endMs,
+                position = position,
+                style = MaterialTheme.typography.bodyLarge,
+                weight = null,
+                baseColor = MaterialTheme.colorScheme.primary.copy(alpha = UNSUNG_ALPHA),
+                fillColor = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                autoSize = LyricAutoSize,
+            )
+        } else {
+            Text(
+                text = line?.text.orEmpty(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                autoSize = LyricAutoSize,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private const val LYRIC_MS = 300
+
+private val CONTROLS_HEIGHT = 72.dp
+private val BOTTOM_ROW_HEIGHT = 48.dp
+
+/** The line changes this early, half its motion: the next line arrives as it is sung. */
+private const val LYRIC_LEAD_MS = 150L
+
+/** Up to two lines; longer, smaller, down to a size still read at a glance. */
+private val LyricAutoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp, stepSize = 0.5.sp)
+
+/** The words of the line yet to be sung, faded. */
+private const val UNSUNG_ALPHA = 0.45f
 
 /** An icon button that shrinks when pressed and comes back, as the player's other buttons. */
 @Composable

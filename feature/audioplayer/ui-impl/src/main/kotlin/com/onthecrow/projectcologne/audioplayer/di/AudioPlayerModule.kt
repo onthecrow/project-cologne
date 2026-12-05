@@ -31,6 +31,8 @@ val audioPlayerModule = module {
             appearanceSettings = get(),
             scrubSound = get(),
             waveformLoader = get(),
+            lyricsLoader = get(),
+            lyricsSettings = get(),
             destination = destination,
             diagnostics = getOrNull(),
         )

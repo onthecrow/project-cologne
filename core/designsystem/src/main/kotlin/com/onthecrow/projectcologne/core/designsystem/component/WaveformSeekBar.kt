@@ -90,7 +90,6 @@ fun WaveformSeekBar(
     when (mode) {
         WaveformSeekBarMode.Full -> Column(modifier = modifier) {
             WaveformBars(levels, trackKey, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor)
-            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = formatPlaybackTime(positionMs), style = MaterialTheme.typography.labelMedium)
                 Text(
@@ -240,7 +239,8 @@ private class Look(val barWidth: Dp, val gap: Dp, val barsHeight: Dp, val touchH
 private val BarWidth = 3.85.dp
 private val Gap = 1.92.dp
 
-private val FullLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3.dp, touchHeight = 72.dp)
+/** No room round the bars: the times right under them. */
+private val FullLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3.dp, touchHeight = 59.3.dp)
 
 /** Standing on the bottom edge, with room above them to put a finger on. */
 private val CompactLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 19.3.dp, touchHeight = 32.dp)

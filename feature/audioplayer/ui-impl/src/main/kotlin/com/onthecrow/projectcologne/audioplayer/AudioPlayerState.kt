@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.State
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
 import com.onthecrow.projectcologne.core.playback.AudioFormatInfo
+import com.onthecrow.projectcologne.core.playback.Lyrics
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.playback.Waveform
@@ -35,6 +36,9 @@ internal data class AudioPlayerState(
     val hasPrevious: Boolean = false,
     /** Which way the last change of track went: 1 on to the next, -1 back to the one before. */
     val trackDirection: Int = 1,
+    /** The track's texts, the best first, and the one the user chose among them; for the line over the title. */
+    val lyricsVariants: List<Lyrics> = emptyList(),
+    val chosenLyricsId: String? = null,
     /** How loud the track is through its length, for the progress; null until read. */
     val waveform: Waveform? = null,
     /** Where the slider's thumb is while it is dragged. */
@@ -49,6 +53,9 @@ internal data class AudioPlayerState(
     val debugInfo: PlaybackDebugInfo? = null,
 ) : State {
     val shownPositionMs: Long get() = seekPositionMs ?: positionMs
+
+    /** The text the line over the title follows: the chosen one, else the best. */
+    val lyrics: Lyrics? get() = lyricsVariants.firstOrNull { it.id == chosenLyricsId } ?: lyricsVariants.firstOrNull()
 
     /** The position moves on by itself: playing, not stalled, and the thumb isn't held. */
     val isAdvancing: Boolean get() = isPlaying && !isBuffering && !hasFailed && seekPositionMs == null

@@ -1,5 +1,6 @@
 package com.onthecrow.projectcologne.audioplayer.lyrics
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -385,15 +386,20 @@ private fun LyricsLineView(
  * too. Only drawing reads the position.
  */
 @Composable
-private fun FillingText(
+internal fun FillingText(
     text: String,
     words: List<LyricsWord>,
     endMs: Long?,
     position: State<Float>,
     style: TextStyle,
-    weight: FontWeight,
+    weight: FontWeight?,
     baseColor: Color,
     fillColor: Color,
+    textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    /** Both layers alike: the fill lies on the text whatever size it ends up. */
+    autoSize: TextAutoSize? = null,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     // Where each word is in the text, its trailing space left out.
@@ -402,12 +408,27 @@ private fun FillingText(
         words.map { word -> (offset until offset + word.text.trimEnd().length).also { offset += word.text.length } }
     }
     Box {
-        Text(text = text, style = style, fontWeight = weight, color = baseColor, onTextLayout = { layout = it }, modifier = Modifier.fillMaxWidth())
+        Text(
+            text = text,
+            style = style,
+            fontWeight = weight,
+            color = baseColor,
+            textAlign = textAlign,
+            maxLines = maxLines,
+            overflow = overflow,
+            autoSize = autoSize,
+            onTextLayout = { layout = it },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Text(
             text = text,
             style = style,
             fontWeight = weight,
             color = fillColor,
+            textAlign = textAlign,
+            maxLines = maxLines,
+            overflow = overflow,
+            autoSize = autoSize,
             modifier = Modifier
                 .fillMaxWidth()
                 .drawWithContent {

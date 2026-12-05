@@ -16,6 +16,8 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnArtworkStyleSelect -> state.copy(artworkStyle = event.style)
         is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnLyricsLoad -> if (event.uri == state.uri) state.copy(lyricsVariants = event.variants) else state
+        is AudioPlayerEvent.OnLyricsChoiceChange -> if (event.uri == state.uri) state.copy(chosenLyricsId = event.id) else state
         is AudioPlayerEvent.OnWaveformLoad -> if (event.uri == state.uri) state.copy(waveform = event.waveform) else state
         is AudioPlayerEvent.OnArtworkLoad ->
             if (event.uri == state.uri) state.copy(artwork = event.artwork, artworkColor = event.color) else state
@@ -45,6 +47,8 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
                 artwork = null,
                 artworkColor = null,
                 waveform = null,
+                lyricsVariants = emptyList(),
+                chosenLyricsId = null,
                 seekPositionMs = null,
                 isSeekByHand = false,
                 trackDirection = event.direction,

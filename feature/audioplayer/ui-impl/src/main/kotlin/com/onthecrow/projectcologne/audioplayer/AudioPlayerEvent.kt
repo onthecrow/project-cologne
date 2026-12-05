@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.onthecrow.projectcologne.core.mvi.Event
 import com.onthecrow.projectcologne.core.playback.ArtworkStyle
+import com.onthecrow.projectcologne.core.playback.Lyrics
 import com.onthecrow.projectcologne.core.playback.PlaybackDebugInfo
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 import com.onthecrow.projectcologne.core.playback.Waveform
@@ -46,6 +47,12 @@ internal sealed interface AudioPlayerEvent : Event {
     data class OnArtworkLoad(val uri: String, val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent
 
     data class OnWaveformLoad(val uri: String, val waveform: Waveform) : AudioPlayerEvent
+
+    /** The texts found for the track at [uri]. */
+    data class OnLyricsLoad(val uri: String, val variants: List<Lyrics>) : AudioPlayerEvent
+
+    /** Which of its texts the user chose for the track at [uri]. */
+    data class OnLyricsChoiceChange(val uri: String, val id: String?) : AudioPlayerEvent
 
     /** [direction]: should the track change, which way, as [AudioPlayerState.trackDirection]. */
     data class OnPlaybackChange(val playback: PlaybackState, val direction: Int = 1) : AudioPlayerEvent

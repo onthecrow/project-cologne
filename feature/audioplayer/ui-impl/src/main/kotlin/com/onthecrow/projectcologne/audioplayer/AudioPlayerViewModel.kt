@@ -14,6 +14,9 @@ import com.onthecrow.projectcologne.core.playback.PlaybackDiagnostics
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
 import com.onthecrow.projectcologne.core.playback.WaveformLoader
+import com.onthecrow.projectcologne.core.playback.LyricsLoader
+import com.onthecrow.projectcologne.core.playback.LyricsSettings
+import com.onthecrow.projectcologne.audioplayer.lyrics.loadLyrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
@@ -31,6 +34,8 @@ internal class AudioPlayerViewModel(
     private val appearanceSettings: PlayerAppearanceSettings,
     private val scrubSound: ScrubSound,
     private val waveformLoader: WaveformLoader,
+    private val lyricsLoader: LyricsLoader,
+    private val lyricsSettings: LyricsSettings,
     destination: AudioPlayerDestination,
     diagnostics: PlaybackDiagnostics?,
 ) : BaseViewModel<AudioPlayerEvent, AudioPlayerState, AudioPlayerReducer>(
@@ -77,7 +82,10 @@ internal class AudioPlayerViewModel(
         viewModelScope.launch {
             state.map { it.uri }.distinctUntilChanged().collectLatest { uri ->
                 if (state.value.artworkStyle.scrubSound != null) scrubSound.prepare(uri, 0)
-                waveformLoader.load(uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(uri, it)) }
+                launch { waveformLoader.load(uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(uri, it)) } }
+                // Its text, for the line over the title: kept offline once found, as on the lyrics screen.
+                launch { onEvent(AudioPlayerEvent.OnLyricsLoad(uri, loadLyrics(uri, playbackController, lyricsLoader).variants)) }
+                lyricsSettings.chosenLyrics(uri).collect { onEvent(AudioPlayerEvent.OnLyricsChoiceChange(uri, it)) }
             }
         }
         playbackController.state
@@ -117,6 +125,8 @@ internal class AudioPlayerViewModel(
                 is AudioPlayerEvent.OnPlaybackChange,
                 is AudioPlayerEvent.OnArtworkLoad,
                 is AudioPlayerEvent.OnWaveformLoad,
+                is AudioPlayerEvent.OnLyricsLoad,
+                is AudioPlayerEvent.OnLyricsChoiceChange,
                 is AudioPlayerEvent.OnOnlineCoverLookupChange,
                 is AudioPlayerEvent.OnArtworkStyleChange,
                 is AudioPlayerEvent.OnDebugInfoChange,
