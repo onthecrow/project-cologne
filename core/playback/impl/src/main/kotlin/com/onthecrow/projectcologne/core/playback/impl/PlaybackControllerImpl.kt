@@ -21,9 +21,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.onthecrow.projectcologne.core.coroutines.ApplicationScopeProvider
 import com.onthecrow.projectcologne.core.coroutines.DispatchersProvider
 import com.onthecrow.projectcologne.core.ffmpeg.FfmpegLibrary
+import com.onthecrow.projectcologne.core.ffmpeg.FfmpegPcmReader
 import com.onthecrow.projectcologne.core.playback.CoverArtLoader
 import com.onthecrow.projectcologne.core.playback.CoverArtSettings
 import com.onthecrow.projectcologne.core.playback.MediaKind
+import com.onthecrow.projectcologne.core.playback.MediaRange
 import com.onthecrow.projectcologne.core.playback.MediaTagsReader
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
@@ -116,8 +118,23 @@ internal class PlaybackControllerImpl(
         if (media.kind == MediaKind.Audio) loadDetails(media)
     }
 
+    /** A track of an album image plays its stretch of the file. */
     private fun itemOf(media: PlaybackMedia): MediaItem = MediaItem.Builder()
-        .setUri(media.uri)
+        .setMediaId(media.uri)
+        .apply {
+            val range = MediaRange.parse(media.uri)
+            if (range == null) {
+                setUri(media.uri)
+            } else {
+                setUri(range.fileUri)
+                setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(range.startMs)
+                        .setEndPositionMs(range.endMs ?: C.TIME_END_OF_SOURCE)
+                        .build(),
+                )
+            }
+        }
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(media.title)
@@ -230,8 +247,13 @@ internal class PlaybackControllerImpl(
             val durationMs = withTimeoutOrNull(BITRATE_WAIT_MS) {
                 _state.first { it.media?.uri != media.uri || it.durationMs > 0 }
             }?.takeIf { it.media?.uri == media.uri }?.durationMs ?: return@launch
-            val bytes = withContext(dispatchersProvider.io) { fileSize(media.uri) } ?: return@launch
-            val bitrate = (bytes * 8 * 1000 / durationMs).toInt()
+            // A track of an album image: the image's size over the image's length.
+            val (bytes, fileDurationMs) = withContext(dispatchersProvider.io) {
+                val fileUri = MediaRange.fileUriOf(media.uri)
+                fileSize(fileUri) to if (fileUri == media.uri) durationMs else FfmpegPcmReader.durationMs(context, Uri.parse(fileUri))
+            }
+            if (bytes == null || fileDurationMs == null || fileDurationMs <= 0) return@launch
+            val bitrate = (bytes * 8 * 1000 / fileDurationMs).toInt()
             _state.update { state ->
                 val format = state.audioFormat
                 if (state.media?.uri != media.uri || format == null || format.bitrate != null) state

@@ -1,20 +1,28 @@
 package com.onthecrow.projectcologne.library
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +76,20 @@ private val MEDIA_PERMISSIONS: Array<String> = when {
 private fun Context.hasMediaPermission(): Boolean =
     MEDIA_PERMISSIONS.any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
 
+/** Android 11+ asks for it on its own page; before, the media permission reads every file. */
+private fun hasAllFilesAccess(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+private fun Context.openAllFilesAccessSettings() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    try {
+        startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:$packageName".toUri()))
+    } catch (error: ActivityNotFoundException) {
+        // Some builds have only the list of apps.
+        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryScreen(
@@ -78,7 +100,7 @@ internal fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        onEvent(LibraryEvent.OnPermissionCheck(context.hasMediaPermission()))
+        onEvent(LibraryEvent.OnPermissionCheck(context.hasMediaPermission(), hasAllFilesAccess()))
     }
     // Any type: the files worth opening this way are the ones the system doesn't call media.
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -87,7 +109,7 @@ internal fun LibraryScreen(
 
     // The permission can change in the system settings while the app is in the background.
     LifecycleResumeEffect(Unit) {
-        onEvent(LibraryEvent.OnPermissionCheck(context.hasMediaPermission()))
+        onEvent(LibraryEvent.OnPermissionCheck(context.hasMediaPermission(), hasAllFilesAccess()))
         onPauseOrDispose {}
     }
     var permissionAsked by rememberSaveable { mutableStateOf(false) }
@@ -102,6 +124,7 @@ internal fun LibraryScreen(
             when (event) {
                 LibraryEvent.OnOpenFileClick -> filePicker.launch(arrayOf("*/*"))
                 LibraryEvent.OnGrantPermissionClick -> permissionLauncher.launch(MEDIA_PERMISSIONS)
+                LibraryEvent.OnAllFilesAccessClick -> context.openAllFilesAccessSettings()
                 else -> Unit
             }
         }
@@ -162,6 +185,14 @@ internal fun LibraryScreen(
                 }
                 items.isEmpty() -> EmptyView(type = state.selectedTab)
                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    if (state.selectedTab == MediaType.Audio && !state.allFilesAccess && !state.isAllFilesAccessDismissed) {
+                        item(key = ALL_FILES_ACCESS_KEY) {
+                            AllFilesAccessView(
+                                onAllowClick = { onEvent(LibraryEvent.OnAllFilesAccessClick) },
+                                onDismissClick = { onEvent(LibraryEvent.OnAllFilesAccessDismiss) },
+                            )
+                        }
+                    }
                     items(items, key = { it.uri }) { item ->
                         MediaFileItemView(
                             item = item,
@@ -170,6 +201,30 @@ internal fun LibraryScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private const val ALL_FILES_ACCESS_KEY = "all-files-access"
+
+/** The offer above the audio: album images by their tracks, for access to all files. */
+@Composable
+private fun AllFilesAccessView(onAllowClick: () -> Unit, onDismissClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)) {
+            Text(
+                text = stringResource(R.string.library_all_files_text),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Row(modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = onDismissClick) { Text(stringResource(R.string.library_all_files_dismiss)) }
+                TextButton(onClick = onAllowClick) { Text(stringResource(R.string.library_all_files_allow)) }
             }
         }
     }

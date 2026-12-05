@@ -22,6 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
@@ -68,9 +69,10 @@ internal class LibraryViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeMediaFiles() {
         eventFlow.filterIsInstance<LibraryEvent.OnPermissionCheck>()
-            .map { it.granted }
+            // Access to all files given or taken away lists album images differently: queried again.
+            .map { it.granted to it.allFilesAccess }
             .distinctUntilChanged()
-            .flatMapLatest { granted ->
+            .flatMapLatest { (granted, _) ->
                 if (granted) merge(observeItems(MediaType.Video), observeItems(MediaType.Audio)) else emptyFlow()
             }
             .onEach(::onEvent)
@@ -99,7 +101,7 @@ internal class LibraryViewModel(
             .flatMapLatest { uri ->
                 flow {
                     emit(null)
-                    if (uri != null) waveformLoader.load(uri)?.let { emit(it) }
+                    if (uri != null) emitAll(waveformLoader.load(uri))
                 }
             }
             .onEach { onEvent(LibraryEvent.OnNowPlayingWaveformChange(it)) }

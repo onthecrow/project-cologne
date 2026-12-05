@@ -49,4 +49,14 @@ class WaveformContrastTest {
         assertContentEquals(FloatArray(3), WaveformContrast.bars(FloatArray(0), 3))
         assertContentEquals(floatArrayOf(1f), WaveformContrast.bars(floatArrayOf(0.5f), 1))
     }
+
+    @Test
+    fun `bars not read yet stay so, the read ones drawn against each other`() {
+        val levels = FloatArray(100) { if (it >= 50) Float.NaN else if (it < 20) 0.7f else 0.9f }
+        val bars = WaveformContrast.bars(levels, 10)
+        assertTrue(bars.drop(5).all { it.isNaN() })
+        assertTrue(bars.take(5).none { it.isNaN() })
+        assertTrue(bars[0] < bars[4])
+        assertTrue(WaveformContrast.bars(FloatArray(10) { Float.NaN }, 5).all { it.isNaN() })
+    }
 }

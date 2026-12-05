@@ -2,11 +2,13 @@ package com.onthecrow.projectcologne.core.designsystem.component
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.LinearEasing
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -63,9 +67,10 @@ enum class WaveformSeekBarMode {
  * louder the stretch ([levels], loudness in decibels scaled 0 to 1, evenly through the track; drawn with
  * its contrast drawn out, see [WaveformContrast]), what has played in [playedColor] and the rest faded.
  *
- * The bars start as dots, stay so a moment, then grow evenly to their heights once [levels] are known.
- * Another track ([trackKey]): they shrink evenly to dots, rest there a moment (longer if the new track's
- * levels aren't read yet), and grow evenly to the new heights.
+ * The bars start as dots and stay so a moment; then each grows evenly to its height as soon as its levels
+ * are known: [levels] may come a part at a time, NaN where not read yet, and the bars grow as they come.
+ * The bars already shown are drawn against those that come: they move to their new heights as evenly.
+ * Another track ([trackKey]): they shrink evenly to dots, rest there a moment, and grow again so.
  *
  * Dragged across, it seeks: the caller shows the dragged position as [positionMs] through [onSeek] and
  * seeks on [onSeekFinish]. In [WaveformSeekBarMode.Full] a tap seeks too; in [WaveformSeekBarMode.Compact]
@@ -122,34 +127,88 @@ private fun WaveformBars(
 ) {
     val look = if (mode == WaveformSeekBarMode.Full) FullLook else CompactLook
     val smoothPosition = rememberSmoothPosition(positionMs, isAdvancing)
-    // The levels drawn, and how far the bars are grown to them: 0, dots.
+    // The bars' heights, each moving from where it was ([shownFrom], 0 when it first came) since [shownAt],
+    // and the frame time to move by; as many bars as fit.
     var shown by remember { mutableStateOf<FloatArray?>(null) }
-    var growth by remember { mutableFloatStateOf(0f) }
+    var shownFrom by remember { mutableStateOf<FloatArray?>(null) }
+    var shownAt by remember { mutableStateOf<LongArray?>(null) }
+    var frameNanos by remember { mutableLongStateOf(0L) }
+    var barCount by remember { mutableIntStateOf(0) }
+    // How far the bars stand while another track's take their place: 0, dots.
+    var standing by remember { mutableFloatStateOf(1f) }
     val latestLevels by rememberUpdatedState(levels)
     LaunchedEffect(trackKey) {
-        val newLevels = snapshotFlow { latestLevels }.filterNotNull()
-        // Another track's bars down to dots, evenly, as far as they were up.
-        if (shown != null && growth > 0f) {
-            Animatable(growth).animateTo(0f, tween((SHRINK_MS * growth).toInt(), easing = LinearEasing)) { growth = value }
+        // Another track's bars down to dots, evenly.
+        if (shown != null && standing > 0f) {
+            Animatable(standing).animateTo(0f, tween((SHRINK_MS * standing).toInt(), easing = LinearEasing)) { standing = value }
         }
-        growth = 0f
-        // Dots a moment, and until the levels are read.
+        shown = null
+        shownFrom = null
+        shownAt = null
+        standing = 1f
+        // Dots a moment.
         delay(DOTS_MS)
-        shown = newLevels.first()
-        Animatable(0f).animateTo(1f, tween(GROW_MS, easing = LinearEasing)) { growth = value }
-        // Read again later for the same track: swapped in as they are.
-        newLevels.collect { shown = it }
+        snapshotFlow { latestLevels?.let { levels -> barCount.takeIf { it > 0 }?.let { WaveformContrast.bars(levels, it) } } }
+            .filterNotNull()
+            .collect { newLevels ->
+            val now = withFrameNanos { it }
+            val levelsBefore = shown?.takeIf { it.size == newLevels.size }
+            val fromBefore = shownFrom
+            val atBefore = shownAt
+            val from = FloatArray(newLevels.size)
+            val at = LongArray(newLevels.size)
+            for (i in newLevels.indices) {
+                val was = if (levelsBefore != null && fromBefore != null && atBefore != null) {
+                    levelAt(levelsBefore[i], fromBefore[i], atBefore[i], now)
+                } else {
+                    Float.NaN
+                }
+                when {
+                    newLevels[i].isNaN() -> at[i] = NOT_YET
+                    // Not shown yet: grows from a dot.
+                    was.isNaN() -> at[i] = now
+                    // Where it is: left to go on as it goes.
+                    newLevels[i] == levelsBefore!![i] -> {
+                        from[i] = fromBefore!![i]
+                        at[i] = atBefore!![i]
+                    }
+                    // Moved: from where it stands now.
+                    else -> {
+                        from[i] = was
+                        at[i] = now
+                    }
+                }
+            }
+            shownFrom = from
+            shownAt = at
+            shown = newLevels
+        }
     }
-    val rise = growth
+    // Frames while a bar is moving.
+    LaunchedEffect(shownAt) {
+        val last = shownAt?.filter { it != NOT_YET }?.maxOrNull() ?: return@LaunchedEffect
+        do {
+            val now = withFrameNanos { it }
+            frameNanos = now
+        } while (now - last < GROW_NS)
+    }
+    val fall = standing
     val duration by rememberUpdatedState(durationMs)
     val seek by rememberUpdatedState(onSeek)
     val seekFinish by rememberUpdatedState(onSeekFinish)
     val canSeek = enabled && durationMs > 0
+    val density = LocalDensity.current
 
     Spacer(
         modifier = modifier
             .fillMaxWidth()
             .height(look.touchHeight)
+            .onSizeChanged { size ->
+                with(density) {
+                    val gap = look.gap.toPx()
+                    barCount = ((size.width + gap) / (look.barWidth.toPx() + gap)).toInt().coerceAtLeast(1)
+                }
+            }
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = positionMs.toFloat(),
@@ -210,10 +269,16 @@ private fun WaveformBars(
                 val count = ((size.width + gap) / (barWidth + gap)).toInt().coerceAtLeast(1)
                 // What is left over, shared out on both sides.
                 val start = (size.width - (count * barWidth + (count - 1) * gap)) / 2
-                val heights = shown?.let { WaveformContrast.bars(it, count) }
+                val levelsNow = shown
+                val levelsFrom = shownFrom
+                val levelsAt = shownAt
                 for (bar in 0 until count) {
-                    val level = heights?.get(bar) ?: 0f
-                    val height = barWidth + (maxHeight - barWidth) * level * rise
+                    var level = 0f
+                    // NaN while any of its stretch isn't read: a dot till then.
+                    if (levelsNow != null && levelsFrom != null && levelsAt != null && levelsNow.size == count) {
+                        level = levelAt(levelsNow[bar], levelsFrom[bar], levelsAt[bar], frameNanos).takeIf { !it.isNaN() } ?: 0f
+                    }
+                    val height = barWidth + (maxHeight - barWidth) * level * fall
                     val left = start + bar * (barWidth + gap)
                     val top = when (mode) {
                         WaveformSeekBarMode.Full -> (size.height - height) / 2
@@ -231,6 +296,13 @@ private fun WaveformBars(
                 }
             },
     )
+}
+
+/** How high a level moving from [from] to [level] since [at] stands at [now]; NaN when it isn't read. */
+private fun levelAt(level: Float, from: Float, at: Long, now: Long): Float {
+    if (level.isNaN() || at == NOT_YET) return Float.NaN
+    val moved = ((now - at).toFloat() / GROW_NS).coerceIn(0f, 1f)
+    return from + (level - from) * moved
 }
 
 /** A mode's sizes: its bars, the gaps between them, how tall they reach, and the height that takes touches. */
@@ -252,7 +324,10 @@ private val CompactLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3
 /** All even: down to dots, dots a while, up again. */
 private const val SHRINK_MS = 250
 private const val DOTS_MS = 250L
-private const val GROW_MS = 300
+private const val GROW_NS = 300_000_000L
+
+/** A level not read yet. */
+private const val NOT_YET = Long.MAX_VALUE
 
 @Preview(showBackground = true)
 @Composable

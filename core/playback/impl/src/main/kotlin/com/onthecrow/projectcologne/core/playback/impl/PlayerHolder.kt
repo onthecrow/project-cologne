@@ -32,9 +32,11 @@ internal class PlayerHolder(private val context: Context) {
         private set
 
     val player: ExoPlayer by lazy {
-        val mediaSourceFactory = ProgressiveMediaSource.Factory(
-            DefaultDataSource.Factory(context),
-            FallbackProgressiveMediaExtractor.Factory(context, listener = ::onExtractorSelected),
+        val mediaSourceFactory = ClippingMediaSourceFactory(
+            ProgressiveMediaSource.Factory(
+                DefaultDataSource.Factory(context),
+                FallbackProgressiveMediaExtractor.Factory(context, listener = ::onExtractorSelected),
+            ),
         )
         ExoPlayer.Builder(context, CologneRenderersFactory(context, gate))
             .setMediaSourceFactory(mediaSourceFactory)

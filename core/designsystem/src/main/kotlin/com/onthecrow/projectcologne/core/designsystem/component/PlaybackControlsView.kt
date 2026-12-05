@@ -8,9 +8,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +37,8 @@ enum class RepeatButtonMode { Off, All, One }
 
 /**
  * A player's controls in a row, as players have them: shuffle, previous, play or pause, next, repeat.
+ * All but play alike in size, all evenly apart across the width (no further apart than [MAX_GAP], the
+ * row then in the middle), so play stands in the middle however wide it is.
  * Shuffle and repeat are in [inactiveColor] when off, faded as the part of a waveform yet to play, and
  * in [activeColor] when on, either way of repeating.
  *
@@ -62,45 +66,53 @@ fun PlaybackControlsView(
     /** How see-through shuffle and repeat are, fading on their own. */
     sideButtonsAlpha: Float = 1f,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ControlButton(
-            modifier = Modifier.alpha(sideButtonsAlpha),
-            onClick = onShuffleClick,
-            icon = ControlIcon(
-                R.drawable.ic_shuffle,
-                if (isShuffled) R.string.designsystem_shuffle_on else R.string.designsystem_shuffle_off,
-                if (isShuffled) activeColor else inactiveColor,
-            ),
-        )
-        TransportControlsView(
-            isPlaying = isPlaying,
-            hasPrevious = hasPrevious,
-            hasNext = hasNext,
-            onPlayPauseClick = onPlayPauseClick,
-            onPreviousClick = onPreviousClick,
-            onNextClick = onNextClick,
-            contentColor = contentColor,
-            modifier = transportModifier,
-        )
-        ControlButton(
-            modifier = Modifier.alpha(sideButtonsAlpha),
-            onClick = onRepeatClick,
-            icon = when (repeatMode) {
-                RepeatButtonMode.Off -> ControlIcon(R.drawable.ic_repeat, R.string.designsystem_repeat_off, inactiveColor)
-                RepeatButtonMode.All -> ControlIcon(R.drawable.ic_repeat, R.string.designsystem_repeat_all, activeColor)
-                RepeatButtonMode.One -> ControlIcon(R.drawable.ic_repeat_one, R.string.designsystem_repeat_one, activeColor)
-            },
-        )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val gap = ((maxWidth - FullSizes.button * 4 - FullSizes.play) / 4).coerceIn(0.dp, MAX_GAP)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlButton(
+                modifier = Modifier.alpha(sideButtonsAlpha),
+                buttonSize = FullSizes.button,
+                onClick = onShuffleClick,
+                icon = ControlIcon(
+                    R.drawable.ic_shuffle,
+                    if (isShuffled) R.string.designsystem_shuffle_on else R.string.designsystem_shuffle_off,
+                    if (isShuffled) activeColor else inactiveColor,
+                ),
+            )
+            TransportControlsView(
+                isPlaying = isPlaying,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPlayPauseClick = onPlayPauseClick,
+                onPreviousClick = onPreviousClick,
+                onNextClick = onNextClick,
+                contentColor = contentColor,
+                // As wide as its buttons and the gaps between them: spread across it, as the row is.
+                modifier = Modifier
+                    .width(FullSizes.button * 2 + FullSizes.play + gap * 2)
+                    .then(transportModifier),
+            )
+            ControlButton(
+                modifier = Modifier.alpha(sideButtonsAlpha),
+                buttonSize = FullSizes.button,
+                onClick = onRepeatClick,
+                icon = when (repeatMode) {
+                    RepeatButtonMode.Off -> ControlIcon(R.drawable.ic_repeat, R.string.designsystem_repeat_off, inactiveColor)
+                    RepeatButtonMode.All -> ControlIcon(R.drawable.ic_repeat, R.string.designsystem_repeat_all, activeColor)
+                    RepeatButtonMode.One -> ControlIcon(R.drawable.ic_repeat_one, R.string.designsystem_repeat_one, activeColor)
+                },
+            )
+        }
     }
 }
 
 /**
- * Previous, play or pause, next: the middle of [PlaybackControlsView], and on their own where the player
- * is small, [compact]. Pressed, they shrink and come back as the others do.
+ * Previous, play or pause, next: the middle of [PlaybackControlsView], spread across the width it is
+ * given, and on their own where the player is small, [compact], close together. Pressed, they shrink and
+ * come back as the others do.
  */
 @Composable
 fun TransportControlsView(
@@ -117,7 +129,7 @@ fun TransportControlsView(
     val sizes = if (compact) CompactSizes else FullSizes
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(sizes.gap),
+        horizontalArrangement = if (compact) Arrangement.spacedBy(sizes.gap) else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ControlButton(
@@ -138,11 +150,14 @@ fun TransportControlsView(
     }
 }
 
-/** How big the transport buttons are, and how far apart. */
+/** How big the transport buttons are, and how far apart when [compact][TransportControlsView]. */
 private class TransportSizes(val button: Dp, val skipIcon: Dp, val play: Dp, val playIcon: Dp, val gap: Dp)
 
-private val FullSizes = TransportSizes(button = 56.dp, skipIcon = 40.dp, play = 72.dp, playIcon = 40.dp, gap = 16.dp)
-private val CompactSizes = TransportSizes(button = 40.dp, skipIcon = 28.dp, play = 48.dp, playIcon = 28.dp, gap = 4.dp)
+private val FullSizes = TransportSizes(button = 56.dp, skipIcon = 40.dp, play = 72.dp, playIcon = 40.dp, gap = 0.dp)
+
+/** The most the buttons of [PlaybackControlsView] stand apart, on a wide screen. */
+private val MAX_GAP = 32.dp
+private val CompactSizes = TransportSizes(button = 40.dp, skipIcon = 28.dp, play = 48.dp, playIcon = 28.dp, gap = 0.dp)
 
 /** An icon of a button: what it shows, what it says, and its colour. Another of these is another icon. */
 private data class ControlIcon(val drawable: Int, val description: Int, val color: Color)

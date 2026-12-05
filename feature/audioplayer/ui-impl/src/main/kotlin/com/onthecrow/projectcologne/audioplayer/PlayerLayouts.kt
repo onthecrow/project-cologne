@@ -257,7 +257,7 @@ private fun FullLayout(state: AudioPlayerState, onEvent: (AudioPlayerEvent) -> U
 
 /**
  * The lyrics screen as it is, over the player shrunk: its artwork small on the left, places kept for the
- * title beside it and the transport on the right, and the seek bar under them as wide as the player's,
+ * title beside it and the transport on the right, and the seek bar under them as wide as they are,
  * clear of the navigation and fading into the screen at its foot. The artwork and the seek bar come with
  * the parts that move; the lyrics, but for the line being sung, fade in after.
  */
@@ -300,7 +300,7 @@ private fun LyricsLayout(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 16.dp, top = 8.dp),
+                .padding(start = 12.dp, end = 8.dp, top = 8.dp),
         ) {
             Box(
                 contentAlignment = Alignment.CenterStart,
@@ -351,7 +351,7 @@ private fun LyricsLayout(
             mode = WaveformSeekBarMode.Compact,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = MINI_BAR_BOTTOM_GAP)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = MINI_BAR_BOTTOM_GAP)
                 .graphicsLayer {
                     alpha = shown()
                     translationY = (1 - shown()) * size.height

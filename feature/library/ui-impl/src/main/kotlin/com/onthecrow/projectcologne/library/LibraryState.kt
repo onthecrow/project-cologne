@@ -10,6 +10,10 @@ internal data class LibraryState(
     val selectedTab: MediaType = MediaType.Video,
     /** Null until the screen has checked. */
     val permissionGranted: Boolean? = null,
+    /** Album images are listed by their tracks only with it. */
+    val allFilesAccess: Boolean = true,
+    /** The offer of access to all files was turned down for now. */
+    val isAllFilesAccessDismissed: Boolean = false,
     /** Null while the first query runs. */
     val videos: List<LibraryItem>? = null,
     val audios: List<LibraryItem>? = null,

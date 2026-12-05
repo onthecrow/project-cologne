@@ -14,6 +14,7 @@ import android.util.Size
 import com.onthecrow.projectcologne.core.ffmpeg.FfmpegCoverArt
 import com.onthecrow.projectcologne.core.playback.CoverArtLoader
 import com.onthecrow.projectcologne.core.playback.CoverArtSettings
+import com.onthecrow.projectcologne.core.playback.MediaRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -37,11 +38,12 @@ internal class CoverArtLoaderImpl(
 ) : CoverArtLoader {
 
     override fun load(uri: String, maxSizePx: Int): Flow<Bitmap> = flow {
-        val parsed = Uri.parse(uri)
-        val own = (FfmpegCoverArt.read(context, parsed) ?: retrieverPicture(parsed))?.let { decode(it, maxSizePx) }
-            ?: folderPicture(parsed, maxSizePx)
+        // A track of an album image: the image's cover, looked up online as the track.
+        val file = Uri.parse(MediaRange.fileUriOf(uri))
+        val own = (FfmpegCoverArt.read(context, file) ?: retrieverPicture(file))?.let { decode(it, maxSizePx) }
+            ?: folderPicture(file, maxSizePx)
         own?.let { emit(it) }
-        onlinePicture(parsed, maxSizePx)?.let { emit(it) }
+        onlinePicture(Uri.parse(uri), maxSizePx)?.let { emit(it) }
     }.flowOn(Dispatchers.IO)
 
     private fun onlinePicture(uri: Uri, maxSizePx: Int): Bitmap? {

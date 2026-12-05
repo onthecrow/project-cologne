@@ -10,6 +10,7 @@ import com.onthecrow.projectcologne.core.playback.LyricsLine
 import com.onthecrow.projectcologne.core.playback.LyricsLoader
 import com.onthecrow.projectcologne.core.playback.LyricsResult
 import com.onthecrow.projectcologne.core.playback.LyricsWord
+import com.onthecrow.projectcologne.core.playback.MediaRange
 import com.onthecrow.projectcologne.core.playback.LyricsSettings
 import com.onthecrow.projectcologne.core.playback.impl.cover.CoverQuery
 import com.onthecrow.projectcologne.core.playback.impl.cover.MediaTagsReaderImpl
@@ -70,7 +71,9 @@ internal class LyricsLoaderImpl(
         val parsed = Uri.parse(uri)
         val tags = tagsReader.readBlocking(parsed)
         val query = CoverQuery.of(tags?.title, tags?.artist, tags?.album, FfmpegCoverArt.fileName(appContext, parsed))
-        val track = LyricsTrack(parsed, query, durationMs?.takeIf { it > 0 })
+        // A track of an album image: its length is its stretch's, whatever the player says of the file.
+        val length = MediaRange.parse(uri)?.durationMs ?: durationMs
+        val track = LyricsTrack(parsed, query, length?.takeIf { it > 0 })
         val answers = coroutineScope {
             sources.map { source -> async { ask(source, track) } }.awaitAll()
         }
@@ -81,7 +84,11 @@ internal class LyricsLoaderImpl(
     }
 
     private suspend fun ask(source: LyricsSource, track: LyricsTrack): LyricsResult {
-        if (!source.isOnline) return LyricsResult(safely(source, track))
+        if (!source.isOnline) {
+            // The texts in and beside an album image are the album's, not the track's.
+            if (MediaRange.parse(track.uri.toString()) != null) return LyricsResult(emptyList())
+            return LyricsResult(safely(source, track))
+        }
         val query = track.query ?: return LyricsResult(emptyList())
         // Within seconds the same recording; the length tells versions apart.
         val key = sha1("${source.name}|${query.key}|${track.durationMs?.let { it / 5_000 }}")

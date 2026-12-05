@@ -25,12 +25,19 @@ internal sealed interface LibraryEvent : Event {
     /** Also a one-off UI effect: the screen asks for the media permissions. */
     data object OnGrantPermissionClick : LibraryEvent
 
+    /** Also a one-off UI effect: the screen opens the system's page of access to all files. */
+    data object OnAllFilesAccessClick : LibraryEvent
+    data object OnAllFilesAccessDismiss : LibraryEvent
+
     // Internal events
     /** The file picker's answer; null when it was dismissed. */
     data class OnFilePick(val uri: String?) : LibraryEvent
 
-    /** Whether the app may read the media library; the screen checks on every resume. */
-    data class OnPermissionCheck(val granted: Boolean) : LibraryEvent
+    /**
+     * Whether the app may read the media library, and all files (the CUE sheets of album images); the
+     * screen checks on every resume.
+     */
+    data class OnPermissionCheck(val granted: Boolean, val allFilesAccess: Boolean = true) : LibraryEvent
     data class OnFilesChange(val type: MediaType, val items: List<LibraryItem>) : LibraryEvent
     data class OnNowPlayingChange(val nowPlaying: NowPlaying?) : LibraryEvent
 

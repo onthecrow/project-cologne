@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.onthecrow.projectcologne.core.ffmpeg.FfmpegCoverArt
+import com.onthecrow.projectcologne.core.playback.MediaRange
 import com.onthecrow.projectcologne.core.playback.MediaTags
 import com.onthecrow.projectcologne.core.playback.MediaTagsReader
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +15,14 @@ internal class MediaTagsReaderImpl(private val context: Context) : MediaTagsRead
 
     override suspend fun read(uri: String): MediaTags? = withContext(Dispatchers.IO) { readBlocking(Uri.parse(uri)) }
 
-    fun readBlocking(uri: Uri): MediaTags? =
+    /** A track of an album image is what its CUE sheet says; the album, if the sheet has none, the image's. */
+    fun readBlocking(uri: Uri): MediaTags? {
+        val range = MediaRange.parse(uri.toString()) ?: return fileTags(uri)
+        val album = range.album ?: fileTags(Uri.parse(range.fileUri))?.album
+        return MediaTags(range.title, range.artist, album)
+    }
+
+    private fun fileTags(uri: Uri): MediaTags? =
         FfmpegCoverArt.readTags(context, uri)?.let { MediaTags(it.title, it.artist, it.album) } ?: retrieverTags(uri)
 
     private fun retrieverTags(uri: Uri): MediaTags? {

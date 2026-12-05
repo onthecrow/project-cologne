@@ -45,15 +45,18 @@ internal class MediaStoreDataSource(private val contentResolver: ContentResolver
             add(MediaStore.MediaColumns.SIZE)
             add(DURATION)
             if (type == MediaType.Audio) add(MediaStore.Audio.AudioColumns.ARTIST)
+            // Deprecated for opening files, still filled in: where to look for a CUE sheet beside one.
+            if (type == MediaType.Audio) add(MediaStore.MediaColumns.DATA)
         }.toTypedArray()
 
-        val files = mutableListOf<MediaFile>()
+        val files = mutableListOf<Pair<MediaFile, String?>>()
         contentResolver.query(collection, projection, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
             val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
             val durationColumn = cursor.getColumnIndexOrThrow(DURATION)
             val artistColumn = cursor.getColumnIndex(MediaStore.Audio.AudioColumns.ARTIST)
+            val pathColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 files += MediaFile(
@@ -63,10 +66,10 @@ internal class MediaStoreDataSource(private val contentResolver: ContentResolver
                     durationMs = cursor.getLong(durationColumn).takeIf { it > 0 },
                     sizeBytes = cursor.getLong(sizeColumn).takeIf { it > 0 },
                     artist = if (artistColumn >= 0) cursor.getString(artistColumn)?.takeUnless { it == UNKNOWN_ARTIST } else null,
-                )
+                ) to (if (pathColumn >= 0) cursor.getString(pathColumn) else null)
             }
         }
-        return files
+        return if (type == MediaType.Audio) CueAlbums.expand(files) else files.map { it.first }
     }
 
     private fun collection(type: MediaType): Uri {

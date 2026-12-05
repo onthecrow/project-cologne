@@ -6,7 +6,8 @@ import com.onthecrow.projectcologne.library.domain.model.MediaType
 internal class LibraryReducer : Reducer<LibraryState, LibraryEvent> {
     override suspend fun reduce(state: LibraryState, event: LibraryEvent): LibraryState = when (event) {
         is LibraryEvent.OnTabSelect -> state.copy(selectedTab = event.type)
-        is LibraryEvent.OnPermissionCheck -> state.copy(permissionGranted = event.granted)
+        is LibraryEvent.OnPermissionCheck -> state.copy(permissionGranted = event.granted, allFilesAccess = event.allFilesAccess)
+        LibraryEvent.OnAllFilesAccessDismiss -> state.copy(isAllFilesAccessDismissed = true)
         is LibraryEvent.OnFilesChange -> when (event.type) {
             MediaType.Video -> state.copy(videos = event.items)
             MediaType.Audio -> state.copy(audios = event.items)
@@ -25,6 +26,7 @@ internal class LibraryReducer : Reducer<LibraryState, LibraryEvent> {
         is LibraryEvent.OnNowPlayingToggleClick,
         LibraryEvent.OnOpenFileClick,
         LibraryEvent.OnGrantPermissionClick,
+        LibraryEvent.OnAllFilesAccessClick,
         -> state
     }
 }

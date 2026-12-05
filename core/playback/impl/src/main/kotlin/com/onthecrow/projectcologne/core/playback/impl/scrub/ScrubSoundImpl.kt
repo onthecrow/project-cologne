@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Process
 import android.util.Log
 import com.onthecrow.projectcologne.core.ffmpeg.FfmpegPcmReader
+import com.onthecrow.projectcologne.core.playback.MediaRange
 import com.onthecrow.projectcologne.core.playback.ScrubSound
 import com.onthecrow.projectcologne.core.playback.ScrubSoundStyle
 import java.util.concurrent.Executors
@@ -50,7 +51,15 @@ internal class ScrubSoundImpl(private val context: Context) : ScrubSound {
         preparing = uri to startMs
         decoder.execute {
             val samples = try {
-                FfmpegPcmReader.read(context, Uri.parse(uri), startMs, (WINDOW_MS * SAMPLE_RATE / 1000).toInt(), SAMPLE_RATE)
+                // A track of an album image: its stretch of the image.
+                val range = MediaRange.parse(uri)
+                FfmpegPcmReader.read(
+                    context,
+                    Uri.parse(range?.fileUri ?: uri),
+                    (range?.startMs ?: 0) + startMs,
+                    (WINDOW_MS * SAMPLE_RATE / 1000).toInt(),
+                    SAMPLE_RATE,
+                )
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Can't decode $uri", error)
                 null

@@ -12,6 +12,9 @@ package com.onthecrow.projectcologne.core.designsystem.component
  *
  * Half of each, over a floor, so no bar of the music lies flat. What is far quieter than the loudest bar,
  * a pause or the silence at the ends, lies flat.
+ *
+ * While the levels are read, some are NaN: a bar with any of them is NaN too, and the rest are drawn
+ * against each other alone, to be drawn again as more come.
  */
 internal object WaveformContrast {
     /** The bars on either side a bar is weighed against. */
@@ -38,14 +41,14 @@ internal object WaveformContrast {
             for (i in from until to) sum += levels[i]
             sum / (to - from)
         }
-        val loudest = loudness.max()
+        val loudest = loudness.filter { !it.isNaN() }.maxOrNull() ?: return FloatArray(count) { Float.NaN }
         val isMusic = BooleanArray(count) { loudness[it] > 0f && loudness[it] >= loudest - SILENCE }
         val music = (0 until count).filter { isMusic[it] }
-        if (music.isEmpty()) return FloatArray(count)
+        if (music.isEmpty()) return FloatArray(count) { if (loudness[it].isNaN()) Float.NaN else 0f }
         // Pauses are left out of both: they would lift every bar of the music.
         val overall = ranks(music.map { loudness[it] })
         val local = ranks(music.map { bar -> loudness[bar] - neighbourhood(loudness, isMusic, bar) })
-        val heights = FloatArray(count)
+        val heights = FloatArray(count) { if (loudness[it].isNaN()) Float.NaN else 0f }
         music.forEachIndexed { index, bar ->
             heights[bar] = FLOOR + (1 - FLOOR) * ((1 - LOCAL_SHARE) * overall[index] + LOCAL_SHARE * local[index])
         }

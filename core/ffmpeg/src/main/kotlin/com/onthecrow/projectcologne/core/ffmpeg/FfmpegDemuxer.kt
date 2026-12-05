@@ -162,8 +162,9 @@ internal class FfmpegDemuxer private constructor(private var handle: Long) : Clo
             return nativeCountTracks(descriptor.detachFd(), displayName(context, uri)).takeIf { it >= 0 }
         }
 
-        internal fun openDescriptor(context: Context, uri: Uri): ParcelFileDescriptor? {
+        internal fun openDescriptor(context: Context, address: Uri): ParcelFileDescriptor? {
             if (!FfmpegLibrary.isAvailable) return null
+            val uri = fileOf(address)
             return try {
                 when (uri.scheme) {
                     "content" -> context.contentResolver.openFileDescriptor(uri, "r")
@@ -179,8 +180,12 @@ internal class FfmpegDemuxer private constructor(private var handle: Long) : Clo
             }
         }
 
+        /** The file of [uri] without a fragment: the app's own marks (a track's range in it), not the file's. */
+        private fun fileOf(uri: Uri): Uri = if (uri.fragment == null) uri else uri.buildUpon().fragment(null).build()
+
         /** The file name with its extension: a content address usually has none. */
-        fun displayName(context: Context, uri: Uri): String? {
+        fun displayName(context: Context, address: Uri): String? {
+            val uri = fileOf(address)
             if (uri.scheme != "content") return uri.lastPathSegment
             return try {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->

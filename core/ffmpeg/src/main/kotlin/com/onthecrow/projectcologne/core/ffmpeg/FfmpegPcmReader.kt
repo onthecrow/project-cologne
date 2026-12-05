@@ -20,6 +20,10 @@ object FfmpegPcmReader {
         return if (frames > 0) samples.copyOf(frames * channels) else null
     }
 
+    /** How long the audio of a local file is, from its header; null when FFmpeg can't tell. Blocking. */
+    fun durationMs(context: Context, uri: Uri): Long? =
+        FfmpegDemuxer.open(context, uri)?.use { demuxer -> demuxer.durationUs?.let { it / 1_000 } }
+
     @JvmStatic
     private external fun nativeRead(fd: Int, name: String?, startUs: Long, output: ShortArray, sampleRate: Int, channels: Int): Int
 }

@@ -85,7 +85,7 @@ internal class AudioPlayerViewModel(
         viewModelScope.launch {
             state.map { it.uri }.distinctUntilChanged().collectLatest { uri ->
                 if (state.value.artworkStyle.scrubSound != null) scrubSound.prepare(uri, 0)
-                launch { waveformLoader.load(uri)?.let { onEvent(AudioPlayerEvent.OnWaveformLoad(uri, it)) } }
+                launch { waveformLoader.load(uri).collect { onEvent(AudioPlayerEvent.OnWaveformLoad(uri, it)) } }
                 // Its text, for the line over the title: kept offline once found, as on the lyrics screen.
                 launch { onEvent(AudioPlayerEvent.OnLyricsLoad(uri, loadLyrics(uri, playbackController, lyricsLoader).variants)) }
                 lyricsSettings.chosenLyrics(uri).collect { onEvent(AudioPlayerEvent.OnLyricsChoiceChange(uri, it)) }
