@@ -78,6 +78,26 @@ class AudioPlayerReducerTest {
     }
 
     @Test
+    fun `the lyrics take the screen, and back gives it to the player`() = runTest {
+        val shown = AudioPlayerState(uri = media.uri, title = media.title)
+        val lyrics = reducer.reduce(shown, AudioPlayerEvent.OnLyricsModeEnter)
+        assertTrue(lyrics.isLyricsMode)
+        assertFalse(reducer.reduce(lyrics, AudioPlayerEvent.OnLyricsModeExit).isLyricsMode)
+    }
+
+    @Test
+    fun `the transport buttons leave the player as it is`() = runTest {
+        val shown = AudioPlayerState(uri = media.uri, title = media.title)
+        listOf(
+            AudioPlayerEvent.OnPreviousClick,
+            AudioPlayerEvent.OnNextClick,
+            AudioPlayerEvent.OnShuffleClick,
+            AudioPlayerEvent.OnRepeatClick,
+            AudioPlayerEvent.OnBackClick,
+        ).forEach { event -> assertSame(shown, reducer.reduce(shown, event), event.toString()) }
+    }
+
+    @Test
     fun `a video in the player stops this screen`() = runTest {
         val shown = reducer.reduce(AudioPlayerState(uri = media.uri, title = media.title), AudioPlayerEvent.OnPlaybackChange(playing))
         val video = playing.copy(media = PlaybackMedia("content://video/1", "film.mkv", MediaKind.Video), positionMs = 1)

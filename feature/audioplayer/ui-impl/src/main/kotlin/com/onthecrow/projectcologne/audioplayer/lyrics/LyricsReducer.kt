@@ -15,21 +15,11 @@ internal class LyricsReducer : Reducer<LyricsState, LyricsEvent> {
         )
         is LyricsEvent.OnChoiceChange -> state.copy(chosenId = event.id)
         is LyricsEvent.OnOnlineLookupChange -> state.copy(isOnlineLookupEnabled = event.enabled)
-        is LyricsEvent.OnOnlineLookupToggle -> state.copy(isOnlineLookupEnabled = event.enabled)
-        is LyricsEvent.OnPlayPauseClick -> state.copy(isPlaying = event.play)
-        is LyricsEvent.OnWaveformLoad -> if (event.uri == state.uri) state.copy(waveform = event.waveform) else state
-        is LyricsEvent.OnSeek -> state.copy(seekPositionMs = event.positionMs)
-        is LyricsEvent.OnSeekFinish -> state.copy(seekPositionMs = null, positionMs = event.positionMs)
         // Shown at once where it was tapped, not a report later.
         is LyricsEvent.OnLineClick -> state.copy(positionMs = event.startMs)
         is LyricsEvent.OnPlaybackChange -> reducePlayback(state, event)
-        LyricsEvent.OnBackClick,
         LyricsEvent.OnVersionsClick,
         LyricsEvent.OnRetryClick,
-        LyricsEvent.OnPreviousClick,
-        LyricsEvent.OnNextClick,
-        LyricsEvent.OnShuffleClick,
-        LyricsEvent.OnRepeatClick,
         -> state
     }
 
@@ -49,26 +39,17 @@ internal class LyricsReducer : Reducer<LyricsState, LyricsEvent> {
                 variants = emptyList(),
                 chosenId = null,
                 error = null,
-                waveform = null,
-                seekPositionMs = null,
             )
         }
         val hasFailed = playback.status == PlaybackStatus.Error
         return shown.copy(
-            // The file's name until the tags are read: kept back.
-            title = if (playback.isTagsRead) media.title else shown.title,
-            artist = if (playback.isTagsRead) media.subtitle ?: shown.artist else shown.artist,
-            isTitleKnown = playback.isTagsRead,
+            title = media.title,
+            artist = media.subtitle ?: shown.artist,
             isPlaying = playback.playWhenReady && !hasFailed && playback.status != PlaybackStatus.Ended,
             isBuffering = playback.status == PlaybackStatus.Buffering,
             hasFailed = hasFailed,
             isOtherPlaying = false,
             positionMs = playback.positionMs,
-            durationMs = playback.durationMs,
-            isSeekable = playback.isSeekable,
-            isShuffled = playback.isShuffled,
-            repeatMode = playback.repeatMode,
-            hasNext = playback.hasNext,
         )
     }
 }

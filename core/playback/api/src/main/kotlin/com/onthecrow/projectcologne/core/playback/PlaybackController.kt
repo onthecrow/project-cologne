@@ -11,14 +11,14 @@ interface PlaybackController {
     val state: StateFlow<PlaybackState>
 
     /** Starts [media] from [startPositionMs], replacing whatever was playing: a playlist of one. */
-    fun play(media: PlaybackMedia, startPositionMs: Long = 0) = play(listOf(media), 0, startPositionMs)
+    fun play(media: PlaybackMedia, startPositionMs: Long = 0) = play(listOf(media), 0, startPositionMs, source = null)
 
     /**
      * Starts the playlist [playlist] at [startIndex], from [startPositionMs], replacing whatever was playing.
      * One track follows another through it, in its order or shuffled, and [repeatMode] says what follows
-     * the end. All of one [MediaKind].
+     * the end. All of one [MediaKind]. [source]: where it was started from, for the player to say.
      */
-    fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long = 0)
+    fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long = 0, source: PlaylistSource? = null)
 
     /** The next track of the playlist, if there is one. */
     fun skipToNext()

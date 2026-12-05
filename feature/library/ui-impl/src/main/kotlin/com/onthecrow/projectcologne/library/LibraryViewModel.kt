@@ -7,6 +7,7 @@ import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.MediaKind
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
+import com.onthecrow.projectcologne.core.playback.PlaylistSource
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.library.domain.ObserveMediaFilesUseCase
@@ -112,8 +113,13 @@ internal class LibraryViewModel(
     private fun openItem(item: LibraryItem, playlist: List<LibraryItem> = emptyList()) {
         val playback = playbackController.state.value
         if (playback.media?.uri != item.uri || playback.status == PlaybackStatus.Error) {
-            val items = playlist.takeIf { list -> list.any { it.uri == item.uri } } ?: listOf(item)
-            playbackController.play(items.map { it.toMedia() }, items.indexOfFirst { it.uri == item.uri })
+            val fromList = playlist.takeIf { list -> list.any { it.uri == item.uri } }
+            val items = fromList ?: listOf(item)
+            playbackController.play(
+                items.map { it.toMedia() },
+                items.indexOfFirst { it.uri == item.uri },
+                source = if (fromList != null) PlaylistSource.Library else PlaylistSource.File,
+            )
         }
         navigator.navigate(
             when (item.type) {

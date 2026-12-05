@@ -16,17 +16,20 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
         is AudioPlayerEvent.OnArtworkStyleSelect -> state.copy(artworkStyle = event.style)
         is AudioPlayerEvent.OnOnlineCoverLookupChange -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnOnlineCoverLookupToggle -> state.copy(isOnlineCoverLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnOnlineLyricsLookupChange -> state.copy(isOnlineLyricsLookupEnabled = event.enabled)
+        is AudioPlayerEvent.OnOnlineLyricsLookupToggle -> state.copy(isOnlineLyricsLookupEnabled = event.enabled)
         is AudioPlayerEvent.OnLyricsLoad -> if (event.uri == state.uri) state.copy(lyricsVariants = event.variants) else state
         is AudioPlayerEvent.OnLyricsChoiceChange -> if (event.uri == state.uri) state.copy(chosenLyricsId = event.id) else state
         is AudioPlayerEvent.OnWaveformLoad -> if (event.uri == state.uri) state.copy(waveform = event.waveform) else state
         is AudioPlayerEvent.OnArtworkLoad ->
             if (event.uri == state.uri) state.copy(artwork = event.artwork, artworkColor = event.color) else state
+        AudioPlayerEvent.OnLyricsModeEnter -> state.copy(isLyricsMode = true)
+        AudioPlayerEvent.OnLyricsModeExit -> state.copy(isLyricsMode = false)
         AudioPlayerEvent.OnBackClick,
         AudioPlayerEvent.OnPreviousClick,
         AudioPlayerEvent.OnNextClick,
         AudioPlayerEvent.OnShuffleClick,
         AudioPlayerEvent.OnRepeatClick,
-        AudioPlayerEvent.OnLyricsClick,
         AudioPlayerEvent.OnShareClick,
         AudioPlayerEvent.OnQueueClick,
         -> state
@@ -70,6 +73,7 @@ internal class AudioPlayerReducer : Reducer<AudioPlayerState, AudioPlayerEvent> 
             repeatMode = playback.repeatMode,
             hasNext = playback.hasNext,
             hasPrevious = playback.hasPrevious,
+            playlistSource = playback.playlistSource,
             audioFormat = playback.audioFormat,
             hasFailed = hasFailed,
             errorMessage = playback.errorMessage,

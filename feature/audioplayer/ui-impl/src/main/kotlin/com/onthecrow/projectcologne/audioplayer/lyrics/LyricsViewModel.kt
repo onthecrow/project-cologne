@@ -1,13 +1,11 @@
 package com.onthecrow.projectcologne.audioplayer.lyrics
 
 import androidx.lifecycle.viewModelScope
-import com.onthecrow.projectcologne.audioplayer.LyricsDestination
 import com.onthecrow.projectcologne.audioplayer.LyricsVersionsDestination
 import com.onthecrow.projectcologne.core.mvi.BaseViewModel
 import com.onthecrow.projectcologne.core.navigation.Navigator
 import com.onthecrow.projectcologne.core.playback.LyricsLoader
 import com.onthecrow.projectcologne.core.playback.LyricsSettings
-import com.onthecrow.projectcologne.core.playback.WaveformLoader
 import com.onthecrow.projectcologne.core.playback.PlaybackController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -19,19 +17,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
+/** The song the lyrics are opened for; they follow the playlist on from it. */
+internal data class LyricsSong(val uri: String, val title: String, val artist: String?)
+
+/** The lyrics shown inside the player: loaded, chosen among, followed along, tapped to seek. */
 internal class LyricsViewModel(
     reducer: LyricsReducer,
     private val playbackController: PlaybackController,
     private val navigator: Navigator,
     private val lyricsLoader: LyricsLoader,
     private val lyricsSettings: LyricsSettings,
-    private val waveformLoader: WaveformLoader,
-    destination: LyricsDestination,
+    song: LyricsSong,
 ) : BaseViewModel<LyricsEvent, LyricsState, LyricsReducer>(
     LyricsState(
-        uri = destination.uri,
-        title = destination.title,
-        artist = destination.artist,
+        uri = song.uri,
+        title = song.title,
+        artist = song.artist,
         isOnlineLookupEnabled = lyricsSettings.isOnlineLookupEnabled.value,
     ),
     reducer,
@@ -45,12 +46,11 @@ internal class LyricsViewModel(
         playbackController.state
             .onEach { onEvent(LyricsEvent.OnPlaybackChange(it)) }
             .launchIn(viewModelScope)
-        // Each song shown, the one opened and those after it in its playlist: its text, its waveform, and
-        // which of its texts the user chose.
+        // Each song shown, the one opened and those after it in its playlist: its text, and which of its
+        // texts the user chose.
         viewModelScope.launch {
             state.map { it.uri }.distinctUntilChanged().collectLatest { uri ->
                 load()
-                launch { waveformLoader.load(uri)?.let { onEvent(LyricsEvent.OnWaveformLoad(uri, it)) } }
                 lyricsSettings.chosenLyrics(uri).collect { onEvent(LyricsEvent.OnChoiceChange(it)) }
             }
         }
@@ -80,28 +80,18 @@ internal class LyricsViewModel(
     private fun bindEventHandlers() {
         eventFlow.onEach { event ->
             when (event) {
-                LyricsEvent.OnBackClick -> navigator.navigateBack()
                 is LyricsEvent.OnLineClick -> {
                     playbackController.seekTo(event.startMs)
                     // A line tapped while paused is meant to be heard.
                     playbackController.resume()
                 }
-                is LyricsEvent.OnPlayPauseClick -> if (event.play) playbackController.resume() else playbackController.pause()
-                LyricsEvent.OnPreviousClick -> playbackController.skipToPrevious()
-                LyricsEvent.OnNextClick -> playbackController.skipToNext()
-                LyricsEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
-                LyricsEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
-                is LyricsEvent.OnSeekFinish -> playbackController.seekTo(event.positionMs)
-                is LyricsEvent.OnOnlineLookupToggle -> lyricsSettings.setOnlineLookupEnabled(event.enabled)
                 LyricsEvent.OnVersionsClick -> state.value.let { navigator.navigate(LyricsVersionsDestination(it.uri, it.title, it.artist)) }
                 LyricsEvent.OnRetryClick -> if (loadJob?.isActive != true) load()
-                is LyricsEvent.OnSeek,
                 LyricsEvent.OnLoadStart,
                 is LyricsEvent.OnLyricsLoad,
                 is LyricsEvent.OnChoiceChange,
                 is LyricsEvent.OnOnlineLookupChange,
                 is LyricsEvent.OnPlaybackChange,
-                is LyricsEvent.OnWaveformLoad,
                 -> Unit
             }
         }.launchIn(viewModelScope)

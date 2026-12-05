@@ -29,6 +29,7 @@ import com.onthecrow.projectcologne.core.playback.PlaybackController
 import com.onthecrow.projectcologne.core.playback.PlaybackMedia
 import com.onthecrow.projectcologne.core.playback.PlaybackState
 import com.onthecrow.projectcologne.core.playback.PlaybackStatus
+import com.onthecrow.projectcologne.core.playback.PlaylistSource
 import com.onthecrow.projectcologne.core.playback.RepeatMode
 import com.onthecrow.projectcologne.core.playback.VideoSize
 import kotlinx.coroutines.Job
@@ -87,7 +88,7 @@ internal class PlaybackControllerImpl(
     private var isShuffled = false
     private var repeatMode = RepeatMode.Off
 
-    override fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long) {
+    override fun play(playlist: List<PlaybackMedia>, startIndex: Int, startPositionMs: Long, source: PlaylistSource?) {
         require(playlist.isNotEmpty()) { "Nothing to play" }
         val index = startIndex.coerceIn(playlist.indices)
         val media = playlist[index]
@@ -100,6 +101,7 @@ internal class PlaybackControllerImpl(
             isShuffled = isShuffled,
             repeatMode = repeatMode,
             isTagsRead = media.kind != MediaKind.Audio,
+            playlistSource = source,
         )
         if (media.kind == MediaKind.Audio) bindService() else unbindService()
 

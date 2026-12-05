@@ -19,7 +19,11 @@ internal sealed interface AudioPlayerEvent : Event {
     data object OnNextClick : AudioPlayerEvent
     data object OnShuffleClick : AudioPlayerEvent
     data object OnRepeatClick : AudioPlayerEvent
-    data object OnLyricsClick : AudioPlayerEvent
+    /** The line over the title tapped: the lyrics take the screen, the player shrinks under them. */
+    data object OnLyricsModeEnter : AudioPlayerEvent
+
+    /** Back from there: the player as it was. */
+    data object OnLyricsModeExit : AudioPlayerEvent
 
     /** Nothing yet. */
     data object OnShareClick : AudioPlayerEvent
@@ -30,6 +34,8 @@ internal sealed interface AudioPlayerEvent : Event {
     data class OnArtworkStyleSelect(val style: ArtworkStyle) : AudioPlayerEvent
 
     data class OnOnlineCoverLookupToggle(val enabled: Boolean) : AudioPlayerEvent
+
+    data class OnOnlineLyricsLookupToggle(val enabled: Boolean) : AudioPlayerEvent
 
     /** The slider's thumb is being dragged to [positionMs]. */
     /** [byHand]: the record itself turned by hand, not the slider: it scratches. */
@@ -42,6 +48,8 @@ internal sealed interface AudioPlayerEvent : Event {
     data class OnArtworkStyleChange(val style: ArtworkStyle) : AudioPlayerEvent
 
     data class OnOnlineCoverLookupChange(val enabled: Boolean) : AudioPlayerEvent
+
+    data class OnOnlineLyricsLookupChange(val enabled: Boolean) : AudioPlayerEvent
 
     /** The cover of the track at [uri]: shown if it is still the one shown. */
     data class OnArtworkLoad(val uri: String, val artwork: ImageBitmap, val color: Color) : AudioPlayerEvent

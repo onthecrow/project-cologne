@@ -2,7 +2,6 @@
     <string name="audioplayer_error">Can\'t play this file</string>
     <string name="audioplayer_more">More options</string>
     <string name="audioplayer_online_covers">Find covers online</string>
-    <string name="audioplayer_lyrics">Lyrics</string>
     <string name="audioplayer_online_lyrics">Find lyrics online</string>
     <string name="audioplayer_lyrics_not_found">No lyrics found for this song</string>
     <string name="audioplayer_lyrics_not_found_offline">No lyrics in the file or beside it. Turn on “Find lyrics online” to look further.</string>
@@ -30,5 +29,8 @@
     <string name="audioplayer_style_cassette">Cassette</string>
     <string name="audioplayer_style_sleeve">Record sleeve</string>
     <string name="audioplayer_share">Share</string>
+    <string name="audioplayer_playing_from">Playing from</string>
+    <string name="audioplayer_source_library">Library</string>
+    <string name="audioplayer_source_file">Files</string>
     <string name="audioplayer_queue">Playlist</string>
 </resources>

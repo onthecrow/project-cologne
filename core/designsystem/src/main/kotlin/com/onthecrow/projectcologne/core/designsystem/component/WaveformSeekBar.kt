@@ -54,7 +54,7 @@ enum class WaveformSeekBarMode {
     /** The player's: tall bars, mirrored round the middle, with the elapsed and total time under them. */
     Full,
 
-    /** The bar under a list: short bars standing on its bottom edge, no times. */
+    /** Small: the full bars' top half, cut off at its bottom edge, no times. */
     Compact,
 }
 
@@ -90,6 +90,7 @@ fun WaveformSeekBar(
     when (mode) {
         WaveformSeekBarMode.Full -> Column(modifier = modifier) {
             WaveformBars(levels, trackKey, positionMs, durationMs, onSeek, onSeekFinish, mode, isAdvancing, enabled, playedColor, restColor)
+            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = formatPlaybackTime(positionMs), style = MaterialTheme.typography.labelMedium)
                 Text(
@@ -216,14 +217,17 @@ private fun WaveformBars(
                     val left = start + bar * (barWidth + gap)
                     val top = when (mode) {
                         WaveformSeekBarMode.Full -> (size.height - height) / 2
-                        WaveformSeekBarMode.Compact -> size.height - height
+                        // The full bars' top half: centred on the bottom edge, the rest below it, cut off.
+                        WaveformSeekBarMode.Compact -> size.height - height / 2
                     }
                     bars.addRoundRect(RoundRect(left, top, left + barWidth, top + height, CornerRadius(barWidth / 2)))
                 }
                 onDrawBehind {
-                    drawPath(bars, restColor)
-                    val progress = if (duration > 0) (smoothPosition.value / duration).coerceIn(0f, 1f) else 0f
-                    clipRect(right = size.width * progress) { drawPath(bars, playedColor) }
+                    clipRect {
+                        drawPath(bars, restColor)
+                        val progress = if (duration > 0) (smoothPosition.value / duration).coerceIn(0f, 1f) else 0f
+                        clipRect(right = size.width * progress) { drawPath(bars, playedColor) }
+                    }
                 }
             },
     )
@@ -234,7 +238,7 @@ private class Look(val barWidth: Dp, val gap: Dp, val barsHeight: Dp, val touchH
 
 /**
  * Measured from the design: a bar every 5.77 dp, twice as wide as the gap after it, alike in both modes;
- * the tallest 59.3 dp in the player and a third of that in the bar under a list.
+ * the tallest 59.3 dp; the compact one shows the same bars' top half.
  */
 private val BarWidth = 3.85.dp
 private val Gap = 1.92.dp
@@ -242,8 +246,8 @@ private val Gap = 1.92.dp
 /** No room round the bars: the times right under them. */
 private val FullLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3.dp, touchHeight = 59.3.dp)
 
-/** Standing on the bottom edge, with room above them to put a finger on. */
-private val CompactLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 19.3.dp, touchHeight = 32.dp)
+/** The full one's top half, standing on the bottom edge, with a little room above to put a finger on. */
+private val CompactLook = Look(barWidth = BarWidth, gap = Gap, barsHeight = 59.3.dp, touchHeight = 32.dp)
 
 /** All even: down to dots, dots a while, up again. */
 private const val SHRINK_MS = 250

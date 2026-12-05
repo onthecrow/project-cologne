@@ -26,7 +26,9 @@ class CurrentLyricTest {
     @Test
     fun `the first line before the singing starts`() {
         assertEquals("First", at(0))
+        assertEquals(true, currentLyric(song, 0)?.isUpcoming)
         assertEquals("First", at(10_000))
+        assertEquals(false, currentLyric(song, 10_000)?.isUpcoming)
     }
 
     @Test

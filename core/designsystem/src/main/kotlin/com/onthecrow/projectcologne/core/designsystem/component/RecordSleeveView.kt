@@ -97,6 +97,10 @@ fun RecordSleeveView(
     isRecordOut: Boolean = true,
     direction: Int = 1,
     contentDescription: String? = null,
+    /** How far a sleeve flies changing track, in the view's widths: past the screen's edge by default. */
+    flyDistance: Float = FLY_DISTANCE,
+    /** The sleeves fade as they fly, out and in: for a small one that shouldn't cross what is beside it. */
+    fadesInFlight: Boolean = false,
 ) {
     val latest by rememberUpdatedState(track)
     val latestDirection by rememberUpdatedState(direction)
@@ -180,7 +184,7 @@ fun RecordSleeveView(
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
     ) {
         val unit = maxHeight
-        val flyDistance = maxWidth * FLY_DISTANCE
+        val flyBy = maxWidth * flyDistance
         val recordModifier = Modifier
             .offset(unit * (RECORD_CENTER.x - RECORD_RADIUS), unit * (RECORD_CENTER.y - RECORD_RADIUS))
             .size(unit * RECORD_RADIUS * 2)
@@ -190,7 +194,10 @@ fun RecordSleeveView(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationX = CENTERED * size.height - flightDirection * flight * flyDistance.toPx() },
+                    .graphicsLayer {
+                        translationX = CENTERED * size.height - flightDirection * flight * flyBy.toPx()
+                        if (fadesInFlight) alpha = 1 - flight
+                    },
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { translationX = -(RECORD_CENTER.x - 0.5f) * size.height }) {
                     record(gone, false, recordModifier)
@@ -205,7 +212,8 @@ fun RecordSleeveView(
                 .graphicsLayer {
                     // To the middle as the record goes in, back as it comes out.
                     val centering = (1 - recordOut) * CENTERED * size.height
-                    translationX = centering + if (leaving != null) flightDirection * (1 - flight) * flyDistance.toPx() else 0f
+                    translationX = centering + if (leaving != null) flightDirection * (1 - flight) * flyBy.toPx() else 0f
+                    if (fadesInFlight && leaving != null) alpha = flight
                 },
         ) {
             // Its record and arm, out of it as far as [recordOut].

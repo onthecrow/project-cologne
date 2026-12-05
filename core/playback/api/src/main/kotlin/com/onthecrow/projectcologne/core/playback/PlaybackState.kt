@@ -10,6 +10,15 @@ enum class PlaybackStatus { Idle, Buffering, Ready, Ended, Error }
  */
 data class AudioFormatInfo(val codec: String, val sampleRateHz: Int? = null, val bitrate: Int? = null)
 
+/** Where a playlist was started from, for the player to say. */
+enum class PlaylistSource {
+    /** A list of the library, every file of its kind in it. */
+    Library,
+
+    /** A file picked on its own. */
+    File,
+}
+
 /** What follows the end of a track: the end of the playlist, its start again, or the same track. */
 enum class RepeatMode {
     Off, All, One;
@@ -52,6 +61,8 @@ data class PlaybackState(
     val isTagsRead: Boolean = false,
     /** The playlist [media] is one of: how many, and where [media] is in it, in the order it was given. */
     val playlistSize: Int = 0,
+    /** Where the playlist was started from; null when not said. */
+    val playlistSource: PlaylistSource? = null,
     val playlistIndex: Int = 0,
     /** The playlist plays in a random order. Kept from one playlist to the next. */
     val isShuffled: Boolean = false,

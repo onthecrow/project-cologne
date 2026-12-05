@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +57,10 @@ fun PlaybackControlsView(
     contentColor: Color = LocalContentColor.current,
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    /** Laid on the previous, play and next buttons together, for what holds them to follow them. */
+    transportModifier: Modifier = Modifier,
+    /** How see-through shuffle and repeat are, fading on their own. */
+    sideButtonsAlpha: Float = 1f,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -63,6 +68,7 @@ fun PlaybackControlsView(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ControlButton(
+            modifier = Modifier.alpha(sideButtonsAlpha),
             onClick = onShuffleClick,
             icon = ControlIcon(
                 R.drawable.ic_shuffle,
@@ -70,20 +76,18 @@ fun PlaybackControlsView(
                 if (isShuffled) activeColor else inactiveColor,
             ),
         )
-        ControlButton(
-            onClick = onPreviousClick,
-            enabled = hasPrevious,
-            icon = ControlIcon(R.drawable.ic_skip_previous, R.string.designsystem_previous, contentColor),
-            iconSize = SKIP_ICON_SIZE,
-        )
-        PlayPauseButton(isPlaying, onPlayPauseClick)
-        ControlButton(
-            onClick = onNextClick,
-            enabled = hasNext,
-            icon = ControlIcon(R.drawable.ic_skip_next, R.string.designsystem_next, contentColor),
-            iconSize = SKIP_ICON_SIZE,
+        TransportControlsView(
+            isPlaying = isPlaying,
+            hasPrevious = hasPrevious,
+            hasNext = hasNext,
+            onPlayPauseClick = onPlayPauseClick,
+            onPreviousClick = onPreviousClick,
+            onNextClick = onNextClick,
+            contentColor = contentColor,
+            modifier = transportModifier,
         )
         ControlButton(
+            modifier = Modifier.alpha(sideButtonsAlpha),
             onClick = onRepeatClick,
             icon = when (repeatMode) {
                 RepeatButtonMode.Off -> ControlIcon(R.drawable.ic_repeat, R.string.designsystem_repeat_off, inactiveColor)
@@ -94,6 +98,52 @@ fun PlaybackControlsView(
     }
 }
 
+/**
+ * Previous, play or pause, next: the middle of [PlaybackControlsView], and on their own where the player
+ * is small, [compact]. Pressed, they shrink and come back as the others do.
+ */
+@Composable
+fun TransportControlsView(
+    isPlaying: Boolean,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPlayPauseClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    contentColor: Color = LocalContentColor.current,
+) {
+    val sizes = if (compact) CompactSizes else FullSizes
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(sizes.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ControlButton(
+            onClick = onPreviousClick,
+            enabled = hasPrevious,
+            icon = ControlIcon(R.drawable.ic_skip_previous, R.string.designsystem_previous, contentColor),
+            iconSize = sizes.skipIcon,
+            buttonSize = sizes.button,
+        )
+        PlayPauseButton(isPlaying, onPlayPauseClick, sizes.play, sizes.playIcon)
+        ControlButton(
+            onClick = onNextClick,
+            enabled = hasNext,
+            icon = ControlIcon(R.drawable.ic_skip_next, R.string.designsystem_next, contentColor),
+            iconSize = sizes.skipIcon,
+            buttonSize = sizes.button,
+        )
+    }
+}
+
+/** How big the transport buttons are, and how far apart. */
+private class TransportSizes(val button: Dp, val skipIcon: Dp, val play: Dp, val playIcon: Dp, val gap: Dp)
+
+private val FullSizes = TransportSizes(button = 56.dp, skipIcon = 40.dp, play = 72.dp, playIcon = 40.dp, gap = 16.dp)
+private val CompactSizes = TransportSizes(button = 40.dp, skipIcon = 28.dp, play = 48.dp, playIcon = 28.dp, gap = 4.dp)
+
 /** An icon of a button: what it shows, what it says, and its colour. Another of these is another icon. */
 private data class ControlIcon(val drawable: Int, val description: Int, val color: Color)
 
@@ -103,14 +153,16 @@ private fun ControlButton(
     icon: ControlIcon,
     enabled: Boolean = true,
     iconSize: Dp = ICON_SIZE,
+    buttonSize: Dp = BUTTON_SIZE,
+    modifier: Modifier = Modifier,
 ) {
     val interactions = remember { MutableInteractionSource() }
     IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactions,
-        modifier = Modifier
-            .size(BUTTON_SIZE)
+        modifier = modifier
+            .size(buttonSize)
             .pressScale(interactions),
     ) {
         ChangingIcon(icon, iconSize)
@@ -118,13 +170,13 @@ private fun ControlButton(
 }
 
 @Composable
-private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit, size: Dp, iconSize: Dp) {
     val interactions = remember { MutableInteractionSource() }
     FilledIconButton(
         onClick = onClick,
         interactionSource = interactions,
         modifier = Modifier
-            .size(72.dp)
+            .size(size)
             .pressScale(interactions),
     ) {
         ChangingIcon(
@@ -134,7 +186,7 @@ private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
                 // The filled button's own.
                 Color.Unspecified,
             ),
-            size = 40.dp,
+            size = iconSize,
         )
     }
 }
@@ -162,7 +214,6 @@ private fun ChangingIcon(icon: ControlIcon, size: Dp) {
 
 private val BUTTON_SIZE = 56.dp
 private val ICON_SIZE = 28.dp
-private val SKIP_ICON_SIZE = 40.dp
 private const val ICON_OUT_MS = 110
 private const val ICON_IN_MS = 220
 

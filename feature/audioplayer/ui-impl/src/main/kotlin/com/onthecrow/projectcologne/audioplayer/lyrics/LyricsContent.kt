@@ -1,5 +1,9 @@
 package com.onthecrow.projectcologne.audioplayer.lyrics
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -19,17 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -42,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -50,18 +47,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.onthecrow.projectcologne.audioplayer.toButton
 import com.onthecrow.projectcologne.audioplayer.ui.R
-import com.onthecrow.projectcologne.core.designsystem.component.PlaybackControlsView
-import com.onthecrow.projectcologne.core.designsystem.component.WaveformSeekBar
-import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.designsystem.util.rememberSmoothPosition
 import com.onthecrow.projectcologne.core.playback.Lyrics
 import com.onthecrow.projectcologne.core.playback.LyricsError
@@ -69,135 +60,74 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import com.onthecrow.projectcologne.core.playback.LyricsLine
 import com.onthecrow.projectcologne.core.playback.LyricsWord
-import com.onthecrow.projectcologne.core.designsystem.R as DesignR
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The lyrics screen's own part, without the player's controls: the lines (or why there are none), and
+ * under them where the text came from and the way to its other versions. On its screen, and inside the
+ * player's. [lineModifier] is laid on each line, by its index, for whatever holds this to follow it.
+ */
 @Composable
-internal fun LyricsScreen(
+internal fun LyricsContent(
     state: LyricsState,
+    onEvent: (LyricsEvent) -> Unit,
     modifier: Modifier = Modifier,
-    onEvent: (LyricsEvent) -> Unit = {},
+    lineModifier: @Composable (index: Int, line: LyricsLine) -> Modifier = { _, _ -> Modifier },
+    /** How see-through what isn't a line is: the footer, the loading, empty and error states. */
+    othersAlpha: () -> Float = { 1f },
 ) {
-    Scaffold(
+    val others = Modifier.graphicsLayer { alpha = othersAlpha() }
+    // Another song's lyrics fade in as the last one's fade out.
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it.uri },
+        transitionSpec = { fadeIn(tween(SONG_FADE_MS)).togetherWith(fadeOut(tween(SONG_FADE_MS))) },
+        label = "song",
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {
-                    // Shown once the tags are read, not the file's name first; cut in the middle if long.
-                    // Always two lines tall: nothing moves.
-                    Column {
-                        Text(
-                            text = if (state.isTitleKnown) state.title else "",
-                            maxLines = 1,
-                            overflow = TextOverflow.MiddleEllipsis,
-                        )
-                        Text(
-                            text = if (state.isTitleKnown) state.artist.orEmpty() else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.MiddleEllipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(LyricsEvent.OnBackClick) }) {
-                        Icon(
-                            painter = painterResource(DesignR.drawable.ic_arrow_back),
-                            contentDescription = stringResource(DesignR.string.designsystem_back),
-                        )
-                    }
-                },
-                actions = {
-                    var isMenuOpen by remember { mutableStateOf(false) }
-                    IconButton(onClick = { isMenuOpen = true }) {
-                        Icon(
-                            painter = painterResource(DesignR.drawable.ic_more_vert),
-                            contentDescription = stringResource(R.string.audioplayer_more),
-                        )
-                    }
-                    DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.audioplayer_online_lyrics)) },
-                            trailingIcon = { Checkbox(checked = state.isOnlineLookupEnabled, onCheckedChange = null) },
-                            onClick = { onEvent(LyricsEvent.OnOnlineLookupToggle(!state.isOnlineLookupEnabled)) },
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+    ) { shown ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                val lyrics = state.lyrics
+                val lyrics = shown.lyrics
                 when {
                     // Another text picked starts afresh, scrolled to its own current line.
                     lyrics != null -> key(lyrics.id) {
                         LyricsLines(
                             lyrics = lyrics,
-                            positionMs = state.shownPositionMs,
-                            isAdvancing = state.isAdvancing,
-                            canSeek = lyrics.isSynced && !state.isOtherPlaying,
+                            positionMs = shown.shownPositionMs,
+                            isAdvancing = shown.isAdvancing,
+                            canSeek = lyrics.isSynced && !shown.isOtherPlaying,
                             onLineClick = { onEvent(LyricsEvent.OnLineClick(it)) },
+                            lineModifier = lineModifier,
                         )
                     }
-                    state.isLoading -> CircularProgressIndicator()
-                    state.error != null -> LyricsErrorView(state.error, onRetry = { onEvent(LyricsEvent.OnRetryClick) })
+                    shown.isLoading -> CircularProgressIndicator(modifier = others)
+                    shown.error != null -> LyricsErrorView(shown.error, onRetry = { onEvent(LyricsEvent.OnRetryClick) }, modifier = others)
                     else -> Text(
                         text = stringResource(
-                            if (state.isOnlineLookupEnabled) R.string.audioplayer_lyrics_not_found else R.string.audioplayer_lyrics_not_found_offline,
+                            if (shown.isOnlineLookupEnabled) R.string.audioplayer_lyrics_not_found else R.string.audioplayer_lyrics_not_found_offline,
                         ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(32.dp),
+                        modifier = others.padding(32.dp),
                     )
                 }
             }
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                state.lyrics?.let { lyrics ->
+            shown.lyrics?.let { lyrics ->
+                Column(modifier = others.padding(horizontal = 24.dp)) {
                     LyricsSourceView(
                         lyrics = lyrics,
-                        versionCount = state.variants.size,
+                        versionCount = shown.variants.size,
                         // The file's own text shown, the service's failed: said here, with a way to try again.
-                        error = state.error,
+                        error = shown.error,
                         onVersionsClick = { onEvent(LyricsEvent.OnVersionsClick) },
                         onRetry = { onEvent(LyricsEvent.OnRetryClick) },
                     )
                 }
-                WaveformSeekBar(
-                    levels = state.waveform?.levels,
-                    trackKey = state.uri,
-                    positionMs = state.shownPositionMs,
-                    durationMs = state.durationMs,
-                    enabled = state.isSeekable && !state.isOtherPlaying,
-                    isAdvancing = state.isAdvancing,
-                    onSeek = { onEvent(LyricsEvent.OnSeek(it)) },
-                    onSeekFinish = { onEvent(LyricsEvent.OnSeekFinish(it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                PlaybackControlsView(
-                    isPlaying = state.isPlaying,
-                    isShuffled = state.isShuffled,
-                    repeatMode = state.repeatMode.toButton(),
-                    hasPrevious = !state.isOtherPlaying,
-                    hasNext = state.hasNext && !state.isOtherPlaying,
-                    onPlayPauseClick = { onEvent(LyricsEvent.OnPlayPauseClick(play = !state.isPlaying)) },
-                    onPreviousClick = { onEvent(LyricsEvent.OnPreviousClick) },
-                    onNextClick = { onEvent(LyricsEvent.OnNextClick) },
-                    onShuffleClick = { onEvent(LyricsEvent.OnShuffleClick) },
-                    onRepeatClick = { onEvent(LyricsEvent.OnRepeatClick) },
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
             }
         }
     }
@@ -275,13 +205,16 @@ private fun LyricsLines(
     isAdvancing: Boolean,
     canSeek: Boolean,
     onLineClick: (Long) -> Unit,
+    lineModifier: @Composable (index: Int, line: LyricsLine) -> Modifier = { _, _ -> Modifier },
 ) {
     // Read while drawing too: a line filling word by word redraws every frame, nothing else does.
     val position = rememberSmoothPosition(positionMs, isAdvancing)
     val currentIndex by remember(lyrics) {
         derivedStateOf { if (lyrics.isSynced) lyrics.lines.indexOfLast { (it.startMs ?: Long.MAX_VALUE) <= position.value } else -1 }
     }
-    val listState = rememberLazyListState()
+    // Opened at the line being sung, not scrolled there: shown inside the player, the line moving into
+    // place finds it there at once.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
     var userScrollUntil by remember { mutableLongStateOf(0L) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
@@ -310,6 +243,7 @@ private fun LyricsLines(
         ) {
             itemsIndexed(lyrics.lines) { index, line ->
                 LyricsLineView(
+                    modifier = lineModifier(index, line),
                     line = line,
                     // A line's last word lasts until the line ends, else until the next begins.
                     endMs = line.endMs ?: lyrics.lines.getOrNull(index + 1)?.startMs,
@@ -344,6 +278,7 @@ private fun LyricsLineView(
     isPast: Boolean,
     isSynced: Boolean,
     onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val upcoming = colors.onSurfaceVariant.copy(alpha = 0.4f)
@@ -366,7 +301,7 @@ private fun LyricsLineView(
     val style = if (isSynced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium
     val weight = if (isSynced) FontWeight.Bold else FontWeight.Normal
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -462,36 +397,10 @@ private fun filledArea(layout: TextLayoutResult, words: List<LyricsWord>, ranges
 }
 
 private const val USER_SCROLL_HOLD_MS = 3_000L
+
+/** Another song's lyrics fading in over the last one's. */
+private const val SONG_FADE_MS = 300
 private const val LINE_FADE_MS = 250
 
 /** How long the last word of a line fills when nothing says where the line ends. */
 private const val LAST_WORD_MS = 600L
-
-@Preview
-@Composable
-private fun LyricsScreenPreview() {
-    CologneTheme {
-        LyricsScreen(
-            state = LyricsState(
-                uri = "content://audio/1",
-                title = "Deutschland",
-                artist = "Rammstein",
-                isLoading = false,
-                variants = listOf(
-                    Lyrics(
-                    lines = listOf(
-                        LyricsLine(63_840, "Du (du hast, du hast, du hast, du hast)"),
-                        LyricsLine(66_380, "Hast viel geweint"),
-                        LyricsLine(70_150, "Im Geist getrennt"),
-                        LyricsLine(74_230, "Im Herz vereint"),
-                    ),
-                    source = "LRCLIB",
-                    ),
-                ),
-                positionMs = 67_000,
-                durationMs = 322_000,
-                isSeekable = true,
-            ),
-        )
-    }
-}

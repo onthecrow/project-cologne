@@ -60,6 +60,9 @@ internal class AudioPlayerViewModel(
         coverArtSettings.isOnlineLookupEnabled
             .onEach { onEvent(AudioPlayerEvent.OnOnlineCoverLookupChange(it)) }
             .launchIn(viewModelScope)
+        lyricsSettings.isOnlineLookupEnabled
+            .onEach { onEvent(AudioPlayerEvent.OnOnlineLyricsLookupChange(it)) }
+            .launchIn(viewModelScope)
         appearanceSettings.artworkStyle
             .onEach { style ->
                 onEvent(AudioPlayerEvent.OnArtworkStyleChange(style))
@@ -99,7 +102,9 @@ internal class AudioPlayerViewModel(
     private fun bindEventHandlers() {
         eventFlow.onEach { event ->
             when (event) {
-                AudioPlayerEvent.OnBackClick -> navigator.navigateBack()
+                // Back from the lyrics first, as the system's back does; then out of the player.
+                AudioPlayerEvent.OnBackClick ->
+                    if (state.value.isLyricsMode) onEvent(AudioPlayerEvent.OnLyricsModeExit) else navigator.navigateBack()
                 is AudioPlayerEvent.OnPlayPauseClick ->
                     if (event.play) playbackController.resume() else playbackController.pause()
                 AudioPlayerEvent.OnPreviousClick -> {
@@ -112,9 +117,9 @@ internal class AudioPlayerViewModel(
                 }
                 AudioPlayerEvent.OnShuffleClick -> playbackController.setShuffled(!state.value.isShuffled)
                 AudioPlayerEvent.OnRepeatClick -> playbackController.setRepeatMode(state.value.repeatMode.next())
-                AudioPlayerEvent.OnLyricsClick -> state.value.let { navigator.navigate(LyricsDestination(it.uri, it.title, it.artist)) }
                 // Not yet: the buttons are there, what they do comes later.
                 AudioPlayerEvent.OnShareClick, AudioPlayerEvent.OnQueueClick -> Unit
+                AudioPlayerEvent.OnLyricsModeEnter, AudioPlayerEvent.OnLyricsModeExit -> Unit
                 is AudioPlayerEvent.OnSeek -> scratch(event.positionMs, event.byHand)
                 is AudioPlayerEvent.OnSeekFinish -> {
                     playbackController.seekTo(event.positionMs)
@@ -122,12 +127,14 @@ internal class AudioPlayerViewModel(
                 }
                 is AudioPlayerEvent.OnArtworkStyleSelect -> appearanceSettings.setArtworkStyle(event.style)
                 is AudioPlayerEvent.OnOnlineCoverLookupToggle -> coverArtSettings.setOnlineLookupEnabled(event.enabled)
+                is AudioPlayerEvent.OnOnlineLyricsLookupToggle -> lyricsSettings.setOnlineLookupEnabled(event.enabled)
                 is AudioPlayerEvent.OnPlaybackChange,
                 is AudioPlayerEvent.OnArtworkLoad,
                 is AudioPlayerEvent.OnWaveformLoad,
                 is AudioPlayerEvent.OnLyricsLoad,
                 is AudioPlayerEvent.OnLyricsChoiceChange,
                 is AudioPlayerEvent.OnOnlineCoverLookupChange,
+                is AudioPlayerEvent.OnOnlineLyricsLookupChange,
                 is AudioPlayerEvent.OnArtworkStyleChange,
                 is AudioPlayerEvent.OnDebugInfoChange,
                 -> Unit

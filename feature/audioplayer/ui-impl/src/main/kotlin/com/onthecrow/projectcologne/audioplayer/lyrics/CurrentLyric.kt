@@ -6,12 +6,14 @@ import com.onthecrow.projectcologne.core.playback.LyricsWord
 /**
  * The line of a song's text shown now: its [text], and a [key] that changes when the line does; its
  * [words], when they are timed, to fill in as they are sung, and where it ends ([endMs]), when known.
+ * [isUpcoming]: not sung yet, the singing yet to start; shown as the lyrics show the lines to come.
  */
 internal data class CurrentLyric(
     val key: String,
     val text: String,
     val words: List<LyricsWord>? = null,
     val endMs: Long? = null,
+    val isUpcoming: Boolean = false,
 )
 
 /** What a break in the singing shows. */
@@ -36,7 +38,7 @@ internal fun currentLyric(lyrics: Lyrics?, positionMs: Long): CurrentLyric? {
     val index = lines.indexOfLast { (it.startMs ?: Long.MAX_VALUE) <= positionMs }
     return when {
         // Not started yet: the first line, coming.
-        index < first -> line(lyrics, first)
+        index < first -> line(lyrics, first).copy(isUpcoming = true)
         // Past the last: the last stays, empty lines after it too.
         index >= last -> line(lyrics, last)
         lines[index].text.isBlank() -> CurrentLyric("break:$index", MUSIC_BREAK)
