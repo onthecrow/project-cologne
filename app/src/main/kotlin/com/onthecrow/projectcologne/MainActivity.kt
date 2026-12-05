@@ -17,8 +17,8 @@ import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
 import com.onthecrow.projectcologne.core.designsystem.theme.CologneTheme
 import com.onthecrow.projectcologne.core.navigation.NavigationProvider
 import com.onthecrow.projectcologne.core.navigation.Navigator
-import com.onthecrow.projectcologne.library.domain.ResolveMediaFileUseCase
-import com.onthecrow.projectcologne.library.domain.model.MediaType
+import com.onthecrow.projectcologne.core.media.ResolveMediaFileUseCase
+import com.onthecrow.projectcologne.core.media.MediaType
 import com.onthecrow.projectcologne.videoplayer.VideoPlayerDestination
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject

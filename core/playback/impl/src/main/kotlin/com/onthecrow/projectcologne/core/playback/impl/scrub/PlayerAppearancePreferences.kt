@@ -10,8 +10,9 @@ import kotlinx.coroutines.flow.asStateFlow
 internal class PlayerAppearancePreferences(context: Context) : PlayerAppearanceSettings {
 
     private val preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    // Until one is chosen: the sleeve with the record out of it.
     private val style = MutableStateFlow(
-        preferences.getString(KEY_ARTWORK_STYLE, null)?.let { name -> ArtworkStyle.entries.firstOrNull { it.name == name } } ?: ArtworkStyle.Vinyl,
+        preferences.getString(KEY_ARTWORK_STYLE, null)?.let { name -> ArtworkStyle.entries.firstOrNull { it.name == name } } ?: ArtworkStyle.Sleeve,
     )
 
     override val artworkStyle: StateFlow<ArtworkStyle> = style.asStateFlow()

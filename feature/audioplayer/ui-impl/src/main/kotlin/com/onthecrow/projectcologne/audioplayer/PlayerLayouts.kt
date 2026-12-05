@@ -1,5 +1,7 @@
 package com.onthecrow.projectcologne.audioplayer
 
+import com.onthecrow.projectcologne.audioplayer.miniplayer.MiniPlayerArtworkSize
+import com.onthecrow.projectcologne.audioplayer.miniplayer.MiniPlayerLayout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
@@ -202,7 +204,7 @@ private fun FullLayout(state: AudioPlayerState, onEvent: (AudioPlayerEvent) -> U
                     scaleY = scaleX
                 },
         ) {
-            ArtworkView(state, onEvent, Modifier.widthIn(max = 360.dp), sleeveModifier = Modifier.widthIn(max = 480.dp))
+            PlayerArtwork(state, onEvent, Modifier.widthIn(max = 360.dp), sleeveModifier = Modifier.widthIn(max = 480.dp))
         }
         Spacer(Modifier.height(32.dp))
         Box(
@@ -296,69 +298,92 @@ private fun LyricsLayout(
             },
             shown,
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 8.dp, top = 8.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.graphicsLayer {
-                    alpha = shown()
-                    scaleX = lerp(SHRUNK_SCALE, 1f, shown())
-                    scaleY = scaleX
-                },
-            ) {
-                ArtworkView(
-                    state,
-                    onEvent,
-                    Modifier.height(MINI_ARTWORK_SIZE),
-                    sleeveModifier = Modifier.height(MINI_ARTWORK_SIZE),
-                    isSmall = true,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(lineHeight(MaterialTheme.typography.titleSmall) + lineHeight(MaterialTheme.typography.bodySmall))
-                    .anchor { anchors.miniTitle = it },
-            )
-            // Only their place, as small as they get.
-            TransportControlsView(
-                isPlaying = state.isPlaying,
-                hasPrevious = true,
-                hasNext = state.hasNext,
-                onPlayPauseClick = {},
-                onPreviousClick = {},
-                onNextClick = {},
-                compact = true,
-                modifier = Modifier
-                    .alpha(0f)
-                    .anchor { anchors.miniTransport = it },
-            )
-        }
-        WaveformSeekBar(
-            levels = state.waveform?.levels,
-            trackKey = state.uri,
-            positionMs = state.shownPositionMs,
-            durationMs = state.durationMs,
-            enabled = state.isSeekable,
-            isAdvancing = state.isAdvancing,
-            onSeek = { onEvent(AudioPlayerEvent.OnSeek(it)) },
-            onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(it)) },
-            mode = WaveformSeekBarMode.Compact,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = MINI_BAR_BOTTOM_GAP)
-                .graphicsLayer {
-                    alpha = shown()
-                    translationY = (1 - shown()) * size.height
+        // The small player's own layout, its parts this screen's: the artwork in its style, places kept
+        // for the title and the transport (the ones shown move over everything), the seek bar fading out.
+        MiniPlayerLayout(
+            artwork = {
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = shown()
+                        scaleX = lerp(SHRUNK_SCALE, 1f, shown())
+                        scaleY = scaleX
+                    },
+                ) {
+                    PlayerArtwork(
+                        state,
+                        onEvent,
+                        Modifier.height(MiniPlayerArtworkSize),
+                        sleeveModifier = Modifier.height(MiniPlayerArtworkSize),
+                        isSmall = true,
+                    )
                 }
-                .fadingFoot(),
+            },
+            title = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(lineHeight(MaterialTheme.typography.titleSmall) + lineHeight(MaterialTheme.typography.bodySmall))
+                        .anchor { anchors.miniTitle = it },
+                )
+            },
+            transport = {
+                // Only their place, as small as they get.
+                TransportControlsView(
+                    isPlaying = state.isPlaying,
+                    hasPrevious = true,
+                    hasNext = state.hasNext,
+                    onPlayPauseClick = {},
+                    onPreviousClick = {},
+                    onNextClick = {},
+                    compact = true,
+                    modifier = Modifier
+                        .alpha(0f)
+                        .anchor { anchors.miniTransport = it },
+                )
+            },
+            seekBar = { place ->
+                WaveformSeekBar(
+                    levels = state.waveform?.levels,
+                    trackKey = state.uri,
+                    positionMs = state.shownPositionMs,
+                    durationMs = state.durationMs,
+                    enabled = state.isSeekable,
+                    isAdvancing = state.isAdvancing,
+                    onSeek = { onEvent(AudioPlayerEvent.OnSeek(it)) },
+                    onSeekFinish = { onEvent(AudioPlayerEvent.OnSeekFinish(it)) },
+                    mode = WaveformSeekBarMode.Compact,
+                    modifier = place
+                        .padding(bottom = MINI_BAR_BOTTOM_GAP)
+                        .graphicsLayer {
+                            alpha = shown()
+                            translationY = (1 - shown()) * size.height
+                        }
+                        .fadingFoot(),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** The artwork of the track shown, its record turned by hand seeking. */
+@Composable
+private fun PlayerArtwork(
+    state: AudioPlayerState,
+    onEvent: (AudioPlayerEvent) -> Unit,
+    modifier: Modifier,
+    sleeveModifier: Modifier,
+    isSmall: Boolean = false,
+) {
+    ArtworkView(
+        model = state.toArtworkModel(),
+        modifier = modifier,
+        sleeveModifier = sleeveModifier,
+        isSmall = isSmall,
+        onHandTurn = { onEvent(AudioPlayerEvent.OnSeek(it, byHand = true)) },
+        onHandRelease = { onEvent(AudioPlayerEvent.OnSeekFinish(it)) },
+    )
 }
 
 /**
@@ -674,7 +699,6 @@ private const val MORPH_MS = 400
 private const val SHRUNK_SCALE = 0.6f
 
 private val TITLE_GAP = 4.dp
-private val MINI_ARTWORK_SIZE = 56.dp
 
 /** Clear of the navigation, for a thumb to take the seek bar without catching it. */
 private val MINI_BAR_BOTTOM_GAP = 16.dp

@@ -1,0 +1,9 @@
+<resources>
+    <string name="audiolibrary_empty">No audio files found</string>
+    <string name="audiolibrary_empty_hint">Files the system doesn\'t list as media can be opened with “Open file”.</string>
+    <string name="audiolibrary_permission_text">Allow access to music and audio to see the tracks on this device.</string>
+    <string name="audiolibrary_permission_button">Allow access</string>
+    <string name="audiolibrary_all_files_text">Album images with a CUE sheet can be listed by their tracks. The sheets are text files: reading them takes access to all files.</string>
+    <string name="audiolibrary_all_files_allow">Allow</string>
+    <string name="audiolibrary_all_files_dismiss">Not now</string>
+</resources>

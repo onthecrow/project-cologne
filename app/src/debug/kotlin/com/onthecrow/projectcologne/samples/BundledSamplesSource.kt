@@ -3,9 +3,9 @@ package com.onthecrow.projectcologne.samples
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import com.onthecrow.projectcologne.library.domain.PinnedMediaSource
-import com.onthecrow.projectcologne.library.domain.model.MediaFile
-import com.onthecrow.projectcologne.library.domain.model.MediaType
+import com.onthecrow.projectcologne.core.media.PinnedMediaSource
+import com.onthecrow.projectcologne.core.media.MediaFile
+import com.onthecrow.projectcologne.core.media.MediaType
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File

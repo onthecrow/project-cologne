@@ -1,0 +1,10 @@
+<resources>
+    <string name="home_title">Library</string>
+    <string name="home_tab_video">Video</string>
+    <string name="home_tab_audio">Audio</string>
+    <string name="home_tab_browse">Browse</string>
+    <string name="home_tab_playlists">Playlists</string>
+    <string name="home_tab_more">More</string>
+    <string name="home_open_file">Open file</string>
+    <string name="home_stub_text">Coming soon</string>
+</resources>

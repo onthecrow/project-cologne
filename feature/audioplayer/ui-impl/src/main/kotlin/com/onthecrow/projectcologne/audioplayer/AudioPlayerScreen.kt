@@ -170,43 +170,93 @@ internal fun AudioPlayerScreen(
     BackHandler(enabled = state.isLyricsMode) { onEvent(AudioPlayerEvent.OnLyricsModeExit) }
 }
 
-/** The artwork in the style chosen: the cover, the record, the cassette or the sleeve, at whatever size. */
+/** What the artwork shows, in whichever style: the player's own, and the small player's over other screens. */
+internal data class ArtworkModel(
+    val style: ArtworkStyle,
+    /** The track: its record, sleeve and tape are its own. */
+    val uri: String,
+    val title: String,
+    val artist: String?,
+    val artwork: ImageBitmap?,
+    /** The colour [artwork] is themed by; null without one. */
+    val color: Color?,
+    val positionMs: Long,
+    val durationMs: Long,
+    /** The position moves on by itself. */
+    val isAdvancing: Boolean,
+    val isPlaying: Boolean,
+    val isBuffering: Boolean,
+    val hasFailed: Boolean,
+    val isSeekable: Boolean,
+    /** Where the record is held by hand, while it is. */
+    val handPositionMs: Long? = null,
+    /** Which way the last change of track went: 1 on to the next, -1 back. */
+    val trackDirection: Int = 1,
+)
+
+internal fun AudioPlayerState.toArtworkModel(): ArtworkModel = ArtworkModel(
+    style = artworkStyle,
+    uri = uri,
+    title = title,
+    artist = artist,
+    artwork = artwork,
+    color = artworkColor,
+    positionMs = shownPositionMs,
+    durationMs = durationMs,
+    isAdvancing = isAdvancing,
+    isPlaying = isPlaying,
+    isBuffering = isBuffering,
+    hasFailed = hasFailed,
+    isSeekable = isSeekable,
+    handPositionMs = seekPositionMs?.takeIf { isSeekByHand },
+    trackDirection = trackDirection,
+)
+
+/**
+ * The artwork in the style chosen: the cover, the record, the cassette or the sleeve, at whatever size.
+ * With [onHandTurn] the record turns by hand, the music going to where it is turned to; [onHandRelease]
+ * with where it was let go.
+ */
 @Composable
 internal fun ArtworkView(
-    state: AudioPlayerState,
-    onEvent: (AudioPlayerEvent) -> Unit,
+    model: ArtworkModel,
     modifier: Modifier,
     sleeveModifier: Modifier,
     /** Small, beside other things: changing track, the sleeves fly only a little, fading. */
     isSmall: Boolean = false,
+    onHandTurn: ((Long) -> Unit)? = null,
+    onHandRelease: ((Long) -> Unit)? = null,
 ) {
     // A new style needs a view here.
-    when (state.artworkStyle) {
-        ArtworkStyle.Cover -> CoverArtView(artwork = state.artwork, modifier = modifier)
-        ArtworkStyle.Vinyl -> HandTurnedRecord(state, onEvent, modifier)
+    when (model.style) {
+        ArtworkStyle.Cover -> CoverArtView(artwork = model.artwork, modifier = modifier)
+        ArtworkStyle.Vinyl -> HandTurnedRecord(model, onHandTurn, onHandRelease, modifier)
         ArtworkStyle.Cassette -> CassetteView(
-            positionMs = state.shownPositionMs,
-            durationMs = state.durationMs,
-            isAdvancing = state.isAdvancing,
-            artwork = state.artwork,
+            positionMs = model.positionMs,
+            durationMs = model.durationMs,
+            isAdvancing = model.isAdvancing,
+            artwork = model.artwork,
             // Written on it as people did: who and what, else the file's name.
-            title = listOfNotNull(state.artist, state.title).joinToString(" — "),
-            color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+            title = listOfNotNull(model.artist, model.title).joinToString(" — "),
+            color = model.color ?: MaterialTheme.colorScheme.primary,
             modifier = modifier,
         )
         ArtworkStyle.Sleeve -> {
-            val color = state.artworkColor ?: MaterialTheme.colorScheme.primary
+            val color = model.color ?: MaterialTheme.colorScheme.primary
             RecordSleeveView(
-                track = remember(state.uri, state.artwork, color) { SleeveTrack(state.uri, state.artwork, color) },
-                positionMs = state.shownPositionMs,
-                durationMs = state.durationMs,
-                isAdvancing = state.isAdvancing,
-                direction = state.trackDirection,
+                track = remember(model.uri, model.artwork, color) { SleeveTrack(model.uri, model.artwork, color) },
+                positionMs = model.positionMs,
+                durationMs = model.durationMs,
+                isAdvancing = model.isAdvancing,
+                direction = model.trackDirection,
                 // Paused, the record goes back into its sleeve.
-                isRecordOut = state.isPlaying && !state.hasFailed,
+                isRecordOut = model.isPlaying && !model.hasFailed,
                 record = { track, isLive, recordModifier ->
                     if (isLive) {
-                        HandTurnedRecord(state, onEvent, recordModifier, artwork = track.artwork, color = track.color, elevation = 0.dp)
+                        HandTurnedRecord(
+                            model, onHandTurn, onHandRelease, recordModifier,
+                            artwork = track.artwork, color = track.color, elevation = 0.dp,
+                        )
                     } else {
                         // In a sleeve flying away: still.
                         VinylRecordView(
@@ -311,29 +361,30 @@ internal fun describe(format: AudioFormatInfo): String = listOfNotNull(
  */
 @Composable
 private fun HandTurnedRecord(
-    state: AudioPlayerState,
-    onEvent: (AudioPlayerEvent) -> Unit,
+    model: ArtworkModel,
+    onHandTurn: ((Long) -> Unit)?,
+    onHandRelease: ((Long) -> Unit)?,
     modifier: Modifier,
-    artwork: ImageBitmap? = state.artwork,
-    color: Color = state.artworkColor ?: MaterialTheme.colorScheme.primary,
+    artwork: ImageBitmap? = model.artwork,
+    color: Color = model.color ?: MaterialTheme.colorScheme.primary,
     elevation: Dp = 16.dp,
 ) {
     // Where the music was when a finger took the record.
     var handTurnStart by remember { mutableStateOf<Long?>(null) }
     VinylRecordView(
-        isSpinning = isRecordSpinning(state),
+        isSpinning = isRecordSpinning(model),
         artwork = artwork,
-        labelText = listOfNotNull(state.artist, state.title).joinToString(" • "),
-        seed = state.uri.hashCode(),
+        labelText = listOfNotNull(model.artist, model.title).joinToString(" • "),
+        seed = model.uri.hashCode(),
         // Turned by hand, the record goes with the hand; the slider leaves it playing.
-        scrubPositionMs = state.seekPositionMs?.takeIf { state.isSeekByHand },
+        scrubPositionMs = model.handPositionMs,
         // An easter egg: the record turns by hand, as far as the finger goes, and the music with it.
-        onHandTurn = if (state.isSeekable) {
+        onHandTurn = if (onHandTurn != null && model.isSeekable) {
             { offsetMs ->
-                val from = handTurnStart ?: state.shownPositionMs.also { handTurnStart = it }
+                val from = handTurnStart ?: model.positionMs.also { handTurnStart = it }
                 val wanted = from + offsetMs
-                val to = if (state.durationMs > 0) wanted.coerceIn(0, state.durationMs) else wanted.coerceAtLeast(0)
-                onEvent(AudioPlayerEvent.OnSeek(to, byHand = true))
+                val to = if (model.durationMs > 0) wanted.coerceIn(0, model.durationMs) else wanted.coerceAtLeast(0)
+                onHandTurn(to)
                 to - from
             }
         } else {
@@ -341,9 +392,9 @@ private fun HandTurnedRecord(
         },
         onHandRelease = {
             handTurnStart = null
-            onEvent(AudioPlayerEvent.OnSeekFinish(state.shownPositionMs))
+            onHandRelease?.invoke(model.positionMs)
         },
-        playsOnRelease = state.isPlaying && !state.hasFailed,
+        playsOnRelease = model.isPlaying && !model.hasFailed,
         color = color,
         holeColor = MaterialTheme.colorScheme.surface,
         elevation = elevation,
@@ -407,17 +458,16 @@ private fun AudioPlayerScreenPreview() {
  * own by hand among them, stalls the player a moment; slowing the record down and up for that is a hitch.
  */
 @Composable
-private fun isRecordSpinning(state: AudioPlayerState): Boolean {
-    val isStalled by produceState(initialValue = false, state.isBuffering) {
-        if (state.isBuffering) {
+private fun isRecordSpinning(model: ArtworkModel): Boolean {
+    val isStalled by produceState(initialValue = false, model.isBuffering) {
+        if (model.isBuffering) {
             delay(VISIBLE_STALL_MS)
             value = true
         } else {
             value = false
         }
     }
-    val isHeldByHand = state.seekPositionMs != null && state.isSeekByHand
-    return state.isPlaying && !state.hasFailed && !isHeldByHand && !isStalled
+    return model.isPlaying && !model.hasFailed && model.handPositionMs == null && !isStalled
 }
 
 /** A stall shorter than this the record turns through. */

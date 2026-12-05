@@ -19,7 +19,7 @@ interface FeatureEntry<T : Destination> {
  * Registers the screen of [T] from a feature's Koin module:
  *
  * ```
- * registerScreen<LibraryDestination> { destination, modifier -> ... }
+ * registerScreen<HomeDestination> { destination, modifier -> ... }
  * ```
  */
 inline fun <reified T : Destination> Module.registerScreen(

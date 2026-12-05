@@ -1,5 +1,6 @@
 plugins {
     id("cologne.android.library")
+    id("cologne.android.compose")
     alias(libs.plugins.serialization)
 }
 

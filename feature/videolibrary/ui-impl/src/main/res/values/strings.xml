@@ -1,0 +1,6 @@
+<resources>
+    <string name="videolibrary_empty">No video files found</string>
+    <string name="videolibrary_empty_hint">Files the system doesn\'t list as media can be opened with “Open file”.</string>
+    <string name="videolibrary_permission_text">Allow access to videos to see the ones on this device.</string>
+    <string name="videolibrary_permission_button">Allow access</string>
+</resources>

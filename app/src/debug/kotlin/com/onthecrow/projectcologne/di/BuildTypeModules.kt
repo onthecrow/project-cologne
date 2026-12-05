@@ -1,7 +1,7 @@
 package com.onthecrow.projectcologne.di
 
 import com.onthecrow.projectcologne.core.playback.impl.di.playbackDiagnosticsModule
-import com.onthecrow.projectcologne.library.domain.PinnedMediaSource
+import com.onthecrow.projectcologne.core.media.PinnedMediaSource
 import com.onthecrow.projectcologne.samples.BundledSamplesSource
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module

@@ -26,7 +26,7 @@ internal data class AudioPlayerState(
     val isOnlineCoverLookupEnabled: Boolean = true,
     /** Whether a track with no text of its own may have one looked up online. */
     val isOnlineLyricsLookupEnabled: Boolean = true,
-    val artworkStyle: ArtworkStyle = ArtworkStyle.Vinyl,
+    val artworkStyle: ArtworkStyle = ArtworkStyle.Sleeve,
     /** The lyrics fill the screen, the player shrunk under them; back returns. */
     val isLyricsMode: Boolean = false,
     /** The user's intent, so the button doesn't flicker while buffering. */

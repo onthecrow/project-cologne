@@ -6,20 +6,26 @@ import com.onthecrow.projectcologne.core.navigation.Destination
 import com.onthecrow.projectcologne.core.navigation.impl.di.StartDestination
 import com.onthecrow.projectcologne.core.navigation.impl.di.navigationModule
 import com.onthecrow.projectcologne.core.playback.impl.di.playbackModule
-import com.onthecrow.projectcologne.library.LibraryDestination
-import com.onthecrow.projectcologne.library.di.libraryLogicModule
-import com.onthecrow.projectcologne.library.di.libraryModule
+import com.onthecrow.projectcologne.audiolibrary.di.audioLibraryLogicModule
+import com.onthecrow.projectcologne.audiolibrary.di.audioLibraryModule
+import com.onthecrow.projectcologne.core.media.impl.di.mediaModule
+import com.onthecrow.projectcologne.home.HomeDestination
+import com.onthecrow.projectcologne.home.di.homeModule
+import com.onthecrow.projectcologne.videolibrary.di.videoLibraryModule
 import com.onthecrow.projectcologne.videoplayer.di.videoPlayerModule
 import org.koin.dsl.module
 
 val applicationModule = module {
-    single<Destination>(StartDestination) { LibraryDestination }
+    single<Destination>(StartDestination) { HomeDestination }
     includes(
         coroutinesModule,
         navigationModule,
         playbackModule,
-        libraryLogicModule,
-        libraryModule,
+        mediaModule,
+        homeModule,
+        videoLibraryModule,
+        audioLibraryLogicModule,
+        audioLibraryModule,
         videoPlayerModule,
         audioPlayerModule,
     )

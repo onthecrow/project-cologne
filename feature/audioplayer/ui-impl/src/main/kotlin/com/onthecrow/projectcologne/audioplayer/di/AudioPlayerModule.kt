@@ -1,5 +1,10 @@
 package com.onthecrow.projectcologne.audioplayer.di
 
+import com.onthecrow.projectcologne.audioplayer.MiniPlayer
+import com.onthecrow.projectcologne.audioplayer.miniplayer.MiniPlayerImpl
+import com.onthecrow.projectcologne.audioplayer.miniplayer.MiniPlayerReducer
+import com.onthecrow.projectcologne.audioplayer.miniplayer.MiniPlayerViewModel
+import org.koin.core.module.dsl.viewModelOf
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onthecrow.projectcologne.audioplayer.AudioPlayerDestination
@@ -22,6 +27,9 @@ import org.koin.dsl.module
 
 val audioPlayerModule = module {
     single { AudioPlayerReducer() }
+    single { MiniPlayerReducer() }
+    viewModelOf(::MiniPlayerViewModel)
+    single<MiniPlayer> { MiniPlayerImpl() }
     viewModel { (destination: AudioPlayerDestination) ->
         AudioPlayerViewModel(
             reducer = get(),
